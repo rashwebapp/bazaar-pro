@@ -53,7 +53,7 @@ window.PrinterHelper = (function () {
       <div class="tp-center tp-bold tp-xl">ANTRIAN: ${order.nomorAntrian}</div>
       <div class="tp-dash"></div>
       <div class="tp-lr"><span>Nota</span><span>${order.idOrder}</span></div>
-      <div class="tp-lr"><span>Waktu</span><span>${new Date(order.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span></div>
+      <div class="tp-lr"><span>Waktu</span><span>${new Date(order.waktu).toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${new Date(order.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span></div>
       <div class="tp-lr"><span>Pemesan</span><span>${order.namaPemesan}</span></div>
       <div class="tp-dash"></div>
       ${itemsHtml}

@@ -24,6 +24,7 @@ window.App = (function () {
     settings: {},
     secretsStatus: {},
     kasirTab: 'menunggu',
+    laporanPeriod: 'semua',
     produkTab: 'semua',
     produkSearch: '',
     activeQueueCall: null,
@@ -42,6 +43,14 @@ window.App = (function () {
 
   function fmtRp(n) {
     return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
+  }
+
+  function fmtWaktu(iso) {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) +
+      ', ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
   }
 
   function showToast(msg) {
@@ -226,7 +235,7 @@ window.App = (function () {
             </div>
             <div>
               <div class="font-headline text-xl font-bold leading-none tracking-tight text-slate-900 uppercase">${state.toko.nama || 'BAZAAR PRO'}</div>
-              <div class="font-label text-[10px] text-light-primary uppercase tracking-wider">HUB OPERASIONAL • BOOTH C-02</div>
+              <div class="font-label text-[10px] text-light-primary uppercase tracking-wider">BOOTH C-02 • ${new Date().toLocaleDateString('id-ID', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</div>
             </div>
           </div>
 
@@ -364,6 +373,24 @@ window.App = (function () {
             </nav>
           </div>
         </div>
+
+        <!-- Active Order Quick Banner (Jika pelanggan sudah memesan) -->
+        ${state.activeOrder ? `
+          <div class="max-w-6xl w-full mx-auto px-4 mt-4">
+            <div class="bg-red-50 border border-red-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <span class="font-mono font-bold text-lg bg-brand-red text-white px-3 py-1 rounded-xl">${state.activeOrder.nomorAntrian}</span>
+                <div>
+                  <div class="text-xs font-bold text-slate-900">Pesanan Aktif • ${state.activeOrder.statusBayar === 'Lunas' ? 'LUNAS ✅' : 'Menunggu Pembayaran'}</div>
+                  <div class="text-[11px] text-slate-600">Status: <strong>${state.activeOrder.statusPesanan}</strong> • Total ${fmtRp(state.activeOrder.total)}</div>
+                </div>
+              </div>
+              <button type="button" onclick="App.navigate('nota')" class="rounded-full bg-brand-red text-white px-4 py-1.5 text-xs font-bold hover:bg-light-primary transition shadow-sm">
+                Lihat Nota &amp; Status &rarr;
+              </button>
+            </div>
+          </div>
+        ` : ''}
 
         <!-- Menu Catalog Grid (Dipisah per Kelompok: Minuman & Makanan/Camilan) -->
         <main class="max-w-6xl w-full mx-auto px-4 pt-4 flex-1 page-enter">
@@ -676,35 +703,37 @@ window.App = (function () {
     const body = document.getElementById('checkout-body');
     body.innerHTML = `
       <div class="text-center py-2">
-        <span class="font-label text-xs text-slate-500 uppercase">NOMOR ANTRIAN ANDA</span>
-        <div class="font-headline text-5xl font-bold text-brand-red tabular-nums my-1">${order.nomorAntrian}</div>
-        <p class="text-xs text-slate-600 mb-4">Total Bayar: <strong class="font-mono text-slate-900">${fmtRp(order.total)}</strong></p>
+        <span class="inline-block px-3 py-0.5 rounded-full bg-red-50 text-brand-red font-label text-[10px] uppercase font-bold mb-1">LANGKAH 1: SELESAIKAN PEMBAYARAN</span>
+        <div class="font-headline text-4xl font-bold text-brand-red tabular-nums my-1">ANTRIAN ${order.nomorAntrian}</div>
+        <p class="text-xs text-slate-600 mb-3">Total Bayar: <strong class="font-mono text-slate-900 text-sm">${fmtRp(order.total)}</strong></p>
         ${order.metode === 'QRIS' ? `
-          <div class="inline-block border border-slate-200 bg-slate-50 p-4 rounded-2xl">
-            <div class="font-label text-[11px] text-brand-red uppercase mb-2">SCAN QRIS DINAMIS</div>
-            <div id="qris-box" class="bg-white p-2 rounded-xl flex justify-center"></div>
+          <div class="inline-block border border-slate-200 bg-slate-50 p-4 rounded-2xl w-full max-w-[260px]">
+            <div class="font-label text-[11px] text-brand-red uppercase font-bold mb-2">SCAN BARCODE QRIS DINAMIS</div>
+            <div id="qris-box" class="bg-white p-2.5 rounded-xl flex justify-center min-h-[200px] items-center"></div>
+            ${!state.toko.qrisStatis ? `<div class="mt-2 text-[11px] text-slate-600">Alternatif Transfer:<br/><strong class="font-mono">${state.toko.rekening || 'Hubungi Kasir'}</strong></div>` : ''}
           </div>
         ` : `
           <div class="border border-slate-200 bg-slate-50 p-4 text-left rounded-2xl">
-            <div class="font-label text-[11px] text-brand-red uppercase">TRANSFER BANK KE:</div>
-            <div class="font-mono text-sm font-bold text-slate-900 mt-1">${state.toko.rekening}</div>
+            <div class="font-label text-[11px] text-brand-red uppercase font-bold">TRANSFER BANK KE:</div>
+            <div class="font-mono text-sm font-bold text-slate-900 mt-1">${state.toko.rekening || 'Hubungi Kasir'}</div>
+            <div class="text-[11px] text-slate-500 mt-1">Tunjukkan bukti transfer ke kasir untuk konfirmasi lunas.</div>
           </div>
         `}
         <div class="flex flex-col gap-2 mt-4">
-          <button type="button" onclick="App.closeCheckoutModal(); App.navigate('nota');" class="w-full rounded-full bg-brand-red text-white py-2.5 text-sm font-bold hover:bg-light-primary transition">
-            Buka Nota Digital &amp; Pantau Antrian
+          <button type="button" onclick="App.closeCheckoutModal(); App.navigate('nota');" class="w-full rounded-full bg-brand-red text-white py-3 text-sm font-bold hover:bg-light-primary transition shadow-md">
+            Sudah Bayar — Lihat Nota Digital &amp; Status
           </button>
-          <button type="button" onclick="App.closeCheckoutModal(); App.render();" class="w-full rounded-full border border-slate-200 py-2.5 text-sm font-semibold">
-            Tutup
+          <button type="button" onclick="App.closeCheckoutModal(); App.render();" class="w-full rounded-full border border-slate-200 py-2.5 text-xs font-semibold text-slate-600">
+            Kembali ke Menu
           </button>
         </div>
       </div>
     `;
+    document.getElementById('checkout-modal').hidden = false;
     if (order.metode === 'QRIS') {
-      window.QRISHelper.renderQR(document.getElementById('qris-box'), dynQris || state.toko.qrisStatis, 200);
+      window.QRISHelper.renderQR(document.getElementById('qris-box'), dynQris || state.toko.qrisStatis, 195);
     }
     state.isSubmittingOrder = false;
-    render();
     } catch (err) {
       state.isSubmittingOrder = false;
       btn.disabled = false;
@@ -770,7 +799,7 @@ window.App = (function () {
               </div>
               <div class="text-right">
                 <span class="block font-mono text-sm font-bold text-brand-red">#${o.idOrder}</span>
-                <span class="font-label text-[11px] text-slate-500">${new Date(o.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB</span>
+                <span class="font-label text-[11px] text-slate-500">${fmtWaktu(o.waktu)}</span>
               </div>
             </div>
 
@@ -877,7 +906,7 @@ window.App = (function () {
                       </div>
                       <span class="rounded-full px-2.5 py-0.5 font-label text-[10px] uppercase font-bold ${o.statusBayar === 'Lunas' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}">${o.statusBayar}</span>
                     </div>
-                    <div class="font-mono text-[11px] text-slate-500 mt-1">${o.noWa} • ${o.metode}</div>
+                    <div class="font-mono text-[11px] text-slate-500 mt-1">${fmtWaktu(o.waktu)} • ${o.noWa} • ${o.metode}</div>
                     <div class="mt-2.5 space-y-1 text-xs">
                       ${(o.items || []).map((it) => `<div class="flex justify-between"><span>${it.qty}x ${it.nama}</span><span class="font-mono">${fmtRp(it.qty * it.harga)}</span></div>`).join('')}
                     </div>
@@ -1237,31 +1266,117 @@ window.App = (function () {
     a.click();
   }
 
-  // ---------------- 6. LAPORAN & TANYA AI ----------------
+  // ---------------- 6. LAPORAN & TANYA AI (DENGAN DATA PENJUALAN HARIAN) ----------------
   function renderLaporanView(root) {
-    const lunasList = state.pesanan.filter((p) => p.statusBayar === 'Lunas');
-    const omzet = lunasList.reduce((s, p) => s + (Number(p.total) || 0), 0);
+    const allLunas = state.pesanan.filter((p) => p.statusBayar === 'Lunas');
+    const now = new Date();
+    const todayKey = now.toLocaleDateString('en-CA'); // YYYY-MM-DD lokal
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 86400000);
+
+    const lunasFiltered = allLunas.filter((p) => {
+      const d = new Date(p.waktu);
+      if (state.laporanPeriod === 'hari') return d.toLocaleDateString('en-CA') === todayKey;
+      if (state.laporanPeriod === '7hari') return d >= sevenDaysAgo;
+      return true;
+    });
+
+    const omzetPeriode = lunasFiltered.reduce((s, p) => s + (Number(p.total) || 0), 0);
+    const omzetHariIni = allLunas
+      .filter((p) => new Date(p.waktu).toLocaleDateString('en-CA') === todayKey)
+      .reduce((s, p) => s + (Number(p.total) || 0), 0);
+
+    // Agregasi Rekap Penjualan Harian
+    const dailyMap = {};
+    allLunas.forEach((p) => {
+      const d = new Date(p.waktu);
+      const key = isNaN(d.getTime()) ? 'Lainnya' : d.toLocaleDateString('en-CA');
+      const label = isNaN(d.getTime()) ? 'Lainnya' : d.toLocaleDateString('id-ID', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+      if (!dailyMap[key]) dailyMap[key] = { key, label, count: 0, qris: 0, transfer: 0, total: 0 };
+      const tot = Number(p.total) || 0;
+      dailyMap[key].count++;
+      dailyMap[key].total += tot;
+      if (p.metode === 'Transfer') dailyMap[key].transfer += tot;
+      else dailyMap[key].qris += tot;
+    });
+    const dailyRows = Object.values(dailyMap).sort((a, b) => b.key.localeCompare(a.key));
+    window.__DAILY_SALES_ROWS = dailyRows;
+
+    const periods = [
+      { id: 'hari', label: 'Hari Ini' },
+      { id: '7hari', label: '7 Hari' },
+      { id: 'semua', label: 'Semua' }
+    ];
 
     root.innerHTML = `
       <div class="min-h-screen flex flex-col bg-slate-50">
         ${renderHubHeader()}
         <main class="max-w-6xl w-full mx-auto px-4 py-6 pb-20 flex flex-col gap-6 flex-1 page-enter">
-          <div>
-            <h1 class="font-headline text-3xl font-bold text-slate-900 uppercase">LAPORAN PENJUALAN &amp; TANYA AI</h1>
-            <p class="text-xs text-slate-500">Pantau omzet booth, menu terlaris, dan tanyakan insight penjualan ke asisten AI.</p>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 class="font-headline text-3xl font-bold text-slate-900 uppercase">LAPORAN PENJUALAN &amp; TANYA AI</h1>
+              <p class="text-xs text-slate-500">Pantau penjualan harian, menu terlaris, dan tanyakan insight penjualan ke asisten AI.</p>
+            </div>
+            <div class="flex items-center gap-1.5 bg-white rounded-full border border-slate-200 p-1 shadow-2xs">
+              ${periods.map((pr) => `
+                <button type="button" onclick="App.setLaporanPeriod('${pr.id}')" class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${state.laporanPeriod === pr.id ? 'bg-brand-red text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}">
+                  ${pr.label}
+                </button>
+              `).join('')}
+            </div>
           </div>
 
           <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">TOTAL OMZET</span><div class="font-headline text-2xl font-bold text-brand-red mt-1">${fmtRp(omzet)}</div></div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">TRANSAKSI LUNAS</span><div class="font-headline text-2xl font-bold mt-1">${lunasList.length} Order</div></div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">TOTAL ANTRIAN</span><div class="font-headline text-2xl font-bold mt-1">${state.pesanan.length} Order</div></div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">AI ANALYST</span><div class="font-headline text-2xl font-bold text-green-700 mt-1">SIAP</div></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">OMZET HARI INI</span><div class="font-headline text-2xl font-bold text-brand-red mt-1">${fmtRp(omzetHariIni)}</div></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">OMZET (${periods.find((x) => x.id === state.laporanPeriod).label})</span><div class="font-headline text-2xl font-bold text-slate-900 mt-1">${fmtRp(omzetPeriode)}</div></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">TRANSAKSI LUNAS</span><div class="font-headline text-2xl font-bold mt-1">${lunasFiltered.length} Order</div></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">HARI AKTIF</span><div class="font-headline text-2xl font-bold text-green-700 mt-1">${dailyRows.length} Hari</div></div>
           </section>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
-              <h2 class="font-headline text-xl font-bold uppercase mb-4">GRAFIK MENU TERLARIS</h2>
-              <canvas id="chart-menu" height="170"></canvas>
+            <div class="lg:col-span-7 flex flex-col gap-6">
+              <!-- Tabel Rekap Penjualan Harian -->
+              <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 class="font-headline text-xl font-bold uppercase">REKAP PENJUALAN HARIAN</h2>
+                    <p class="text-[11px] text-slate-500">Ringkasan omzet lunas per tanggal.</p>
+                  </div>
+                  <button type="button" onclick="App.exportDailyCsv()" class="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-bold hover:bg-slate-50 transition">
+                    <span class="material-symbols-outlined text-[16px]">download</span>
+                    <span>CSV Harian</span>
+                  </button>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="border-b border-slate-200 text-slate-500 font-label uppercase">
+                        <th class="py-2.5 pr-3">Tanggal</th>
+                        <th class="py-2.5 px-2 text-center">Order</th>
+                        <th class="py-2.5 px-2 text-right">QRIS</th>
+                        <th class="py-2.5 px-2 text-right">Transfer</th>
+                        <th class="py-2.5 pl-2 text-right">Total Omzet</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      ${dailyRows.length === 0 ? '<tr><td colspan="5" class="py-6 text-center text-slate-400">Belum ada transaksi lunas.</td></tr>' : dailyRows.map((r) => `
+                        <tr class="hover:bg-slate-50/70">
+                          <td class="py-2.5 pr-3 font-semibold text-slate-900">${r.label}</td>
+                          <td class="py-2.5 px-2 text-center font-mono">${r.count}</td>
+                          <td class="py-2.5 px-2 text-right font-mono">${fmtRp(r.qris)}</td>
+                          <td class="py-2.5 px-2 text-right font-mono">${fmtRp(r.transfer)}</td>
+                          <td class="py-2.5 pl-2 text-right font-mono font-bold text-brand-red">${fmtRp(r.total)}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <!-- Grafik Menu Terlaris -->
+              <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <h2 class="font-headline text-xl font-bold uppercase mb-4">GRAFIK MENU TERLARIS</h2>
+                <canvas id="chart-menu" height="160"></canvas>
+              </section>
             </div>
 
             <aside class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col gap-4 lg:sticky lg:top-20">
@@ -1299,7 +1414,20 @@ window.App = (function () {
         </main>
       </div>
     `;
-    drawCharts(lunasList);
+    drawCharts(lunasFiltered);
+  }
+
+  function setLaporanPeriod(p) { state.laporanPeriod = p; render(); }
+
+  function exportDailyCsv() {
+    const rows = window.__DAILY_SALES_ROWS || [];
+    const header = 'Tanggal,Jumlah_Order,Omzet_QRIS,Omzet_Transfer,Total_Omzet\n';
+    const body = rows.map((r) => `"${r.label}",${r.count},${r.qris},${r.transfer},${r.total}`).join('\n');
+    const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'rekap-penjualan-harian-bazaar-pro.csv';
+    a.click();
   }
 
   function drawCharts(lunasList) {
@@ -1577,7 +1705,7 @@ window.App = (function () {
     openCheckoutModal, closeCheckoutModal, submitOrder,
     setKasirTab, confirmPay, setOrderStatus, callQueue, printOrder, sendWaNota,
     saveProduct, openNewProductForm, editProduct, setProdukTab, setProdukSearch, toggleStock, deleteProduct, exportCustomersCsv,
-    quickAskAI, sendAskAI, saveSettings, saveSecrets,
+    quickAskAI, sendAskAI, setLaporanPeriod, exportDailyCsv, saveSettings, saveSecrets,
     refreshOrderQr, copyBuyerLink, printOrderQrPoster
   };
 })();
