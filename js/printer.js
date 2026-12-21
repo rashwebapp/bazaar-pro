@@ -7,10 +7,17 @@ window.PrinterHelper = (function () {
     return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
   }
 
+  function itemSubtotal(it) {
+    if (it.subtotal !== undefined) return Number(it.subtotal);
+    const isKue = it.id === 'PRD-015' || (it.nama || '').toLowerCase().includes('kue');
+    if (isKue) return Math.floor(it.qty / 4) * 15000 + (it.qty % 4) * Number(it.harga);
+    return Number(it.harga) * Number(it.qty);
+  }
+
   function buildReceiptText(order, toko) {
     const line = '--------------------------------';
     const itemsText = (order.items || [])
-      .map((it) => `${it.nama}\n  ${it.qty} x ${fmtRp(it.harga)} = ${fmtRp(it.qty * it.harga)}`)
+      .map((it) => `${it.nama}\n  ${it.qty} x ${fmtRp(it.harga)} = ${fmtRp(itemSubtotal(it))}`)
       .join('\n');
 
     return [
@@ -41,7 +48,7 @@ window.PrinterHelper = (function () {
         (it) => `
       <div class="tp-item">
         <div>${it.nama}</div>
-        <div class="tp-lr"><span>${it.qty} x ${fmtRp(it.harga)}</span><span>${fmtRp(it.qty * it.harga)}</span></div>
+        <div class="tp-lr"><span>${it.qty} x ${fmtRp(it.harga)}</span><span>${fmtRp(itemSubtotal(it))}</span></div>
       </div>`
       )
       .join('');
@@ -114,7 +121,7 @@ window.PrinterHelper = (function () {
     if (hp.startsWith('0')) hp = '62' + hp.slice(1);
     const linkNota = getNotaLink(order);
     const itemsStr = (order.items || [])
-      .map((it) => `• ${it.nama} (${it.qty}x) — ${fmtRp(it.qty * it.harga)}`)
+      .map((it) => `• ${it.nama} (${it.qty}x) — ${fmtRp(itemSubtotal(it))}`)
       .join('\n');
 
     const msg = [

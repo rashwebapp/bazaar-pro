@@ -24,6 +24,9 @@ window.App = (function () {
     settings: {},
     secretsStatus: {},
     kasirTab: 'menunggu',
+    autoPrint: localStorage.getItem('bp_auto_print') === '1',
+    autoRefreshTimer: null,
+    manualCart: {},
     laporanPeriod: 'semua',
     produkTab: 'semua',
     produkSearch: '',
@@ -43,6 +46,15 @@ window.App = (function () {
 
   function fmtRp(n) {
     return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
+  }
+
+  function calcLineTotal(it) {
+    if (it && it.subtotal !== undefined) return Number(it.subtotal);
+    const qty = Number(it.qty) || 0;
+    const harga = Number(it.harga) || 0;
+    const isKue = it && (it.id === 'PRD-015' || String(it.nama || '').toLowerCase().includes('kue'));
+    if (isKue) return Math.floor(qty / 4) * 15000 + (qty % 4) * harga;
+    return harga * qty;
   }
 
   function fmtWaktu(iso) {
@@ -299,13 +311,12 @@ window.App = (function () {
     });
 
     const cartCount = state.cart.reduce((s, c) => s + c.qty, 0);
-    const cartTotal = state.cart.reduce((s, c) => s + c.harga * c.qty, 0);
+    const cartTotal = state.cart.reduce((s, c) => s + calcLineTotal(c), 0);
 
     const pills = [
       { id: 'semua', label: 'Semua' },
-      { id: 'menu spesial', label: 'Menu Spesial', icon: 'local_fire_department' },
-      { id: 'makanan', label: 'Makanan' },
-      { id: 'minuman spesial', label: 'Minuman Spesial' },
+      { id: 'kari', label: 'Kari', icon: 'soup_kitchen' },
+      { id: 'manis', label: 'Manis' },
       { id: 'minuman', label: 'Minuman' }
     ];
 
@@ -441,10 +452,10 @@ window.App = (function () {
               return `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-500">Menu tidak ditemukan.</div>`;
             }
 
-            const spesialMakanan = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'menu spesial');
-            const makanan = filtered.filter((p) => !['menu spesial', 'minuman spesial', 'minuman'].includes((p.kategori || '').toLowerCase()));
-            const spesialMinuman = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'minuman spesial');
+            const kari = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'kari');
+            const manis = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'manis');
             const minuman = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'minuman');
+            const lainnya = filtered.filter((p) => !['kari', 'manis', 'minuman'].includes((p.kategori || '').toLowerCase()));
 
             const renderGroup = (title, icon, items) => {
               if (items.length === 0) return '';
@@ -464,10 +475,10 @@ window.App = (function () {
               `;
             };
 
-            return renderGroup('MENU SPESIAL', 'local_fire_department', spesialMakanan)
-              + renderGroup('MAKANAN', 'restaurant', makanan)
-              + renderGroup('MINUMAN SPESIAL', 'star', spesialMinuman)
-              + renderGroup('MINUMAN', 'local_cafe', minuman);
+            return renderGroup('MENU KARI', 'soup_kitchen', kari)
+              + renderGroup('MENU MANIS &amp; SPESIAL', 'restaurant', manis)
+              + renderGroup('MENU MINUMAN', 'local_cafe', minuman)
+              + renderGroup('MENU LAINNYA', 'fastfood', lainnya);
           })()}
         </main>
 
@@ -617,14 +628,14 @@ window.App = (function () {
   function openCheckoutModal() {
     state.checkoutReqId = 'REQ-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
     state.isSubmittingOrder = false;
-    const total = state.cart.reduce((s, c) => s + c.harga * c.qty, 0);
+    const total = state.cart.reduce((s, c) => s + calcLineTotal(c), 0);
     const body = document.getElementById('checkout-body');
     body.innerHTML = `
       <div class="flex flex-col gap-1.5 border-b border-dashed border-slate-200 pb-3">
         ${state.cart.map((c) => `
           <div class="flex items-center justify-between text-xs">
             <span>${c.qty}x ${c.nama}</span>
-            <span class="font-mono-num font-semibold">${fmtRp(c.harga * c.qty)}</span>
+            <span class="font-mono-num font-semibold">${fmtRp(calcLineTotal(c))}</span>
           </div>
         `).join('')}
       </div>
@@ -645,12 +656,15 @@ window.App = (function () {
           <span class="text-xs font-semibold">Catatan (Opsional)</span>
           <input id="co-catatan" type="text" placeholder="Mis. Es sedikit" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-brand-red focus:outline-none" />
         </label>
-        <div class="grid grid-cols-2 gap-2 pt-1">
-          <label class="border border-slate-200 rounded-xl p-2.5 flex items-center gap-2 cursor-pointer text-xs font-semibold">
-            <input type="radio" name="co-metode" value="QRIS" checked class="text-brand-red focus:ring-brand-red" /> QRIS Dinamis
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 cursor-pointer text-xs font-semibold">
+            <input type="radio" name="co-metode" value="QRIS" checked class="text-brand-red focus:ring-brand-red" /> QRIS
           </label>
-          <label class="border border-slate-200 rounded-xl p-2.5 flex items-center gap-2 cursor-pointer text-xs font-semibold">
-            <input type="radio" name="co-metode" value="Transfer" class="text-brand-red focus:ring-brand-red" /> Transfer Bank
+          <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 cursor-pointer text-xs font-semibold">
+            <input type="radio" name="co-metode" value="Transfer" class="text-brand-red focus:ring-brand-red" /> Transfer
+          </label>
+          <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 cursor-pointer text-xs font-semibold">
+            <input type="radio" name="co-metode" value="Cash" class="text-brand-red focus:ring-brand-red" /> Cash
           </label>
         </div>
       </div>
@@ -663,6 +677,18 @@ window.App = (function () {
 
   function closeCheckoutModal() {
     document.getElementById('checkout-modal').hidden = true;
+  }
+
+  function downloadQrisImage(antrian) {
+    const canvas = document.querySelector('#qris-box canvas');
+    const img = document.querySelector('#qris-box img');
+    const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+    if (!dataUrl) return showToast('Gambar QRIS belum siap.');
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `QRIS-BazaarPro-${antrian || 'Order'}.png`;
+    a.click();
+    showToast('Gambar QRIS diunduh! Silakan upload di aplikasi e-wallet/m-banking Anda.');
   }
 
   async function submitOrder() {
@@ -710,7 +736,16 @@ window.App = (function () {
           <div class="inline-block border border-slate-200 bg-slate-50 p-4 rounded-2xl w-full max-w-[260px]">
             <div class="font-label text-[11px] text-brand-red uppercase font-bold mb-2">SCAN BARCODE QRIS DINAMIS</div>
             <div id="qris-box" class="bg-white p-2.5 rounded-xl flex justify-center min-h-[200px] items-center"></div>
+            <button type="button" onclick="App.downloadQrisImage('${order.nomorAntrian}')" class="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-slate-900 text-white py-2 text-xs font-bold hover:bg-slate-800 transition">
+              <span class="material-symbols-outlined text-[16px]">download</span>
+              <span>Unduh Gambar QRIS</span>
+            </button>
             ${!state.toko.qrisStatis ? `<div class="mt-2 text-[11px] text-slate-600">Alternatif Transfer:<br/><strong class="font-mono">${state.toko.rekening || 'Hubungi Kasir'}</strong></div>` : ''}
+          </div>
+        ` : order.metode === 'Cash' ? `
+          <div class="border border-slate-200 bg-amber-50 p-4 text-left rounded-2xl">
+            <div class="font-label text-[11px] text-amber-800 uppercase font-bold">BAYAR CASH / TUNAI DI KASIR</div>
+            <div class="text-xs text-slate-700 mt-1">Sebutkan nomor antrian <strong>${order.nomorAntrian}</strong> dan bayar tunai sebesar <strong>${fmtRp(order.total)}</strong> langsung ke kasir.</div>
           </div>
         ` : `
           <div class="border border-slate-200 bg-slate-50 p-4 text-left rounded-2xl">
@@ -723,6 +758,12 @@ window.App = (function () {
           <button type="button" onclick="App.closeCheckoutModal(); App.navigate('nota');" class="w-full rounded-full bg-brand-red text-white py-3 text-sm font-bold hover:bg-light-primary transition shadow-md">
             Sudah Bayar — Lihat Nota Digital &amp; Status
           </button>
+          ${order.metode !== 'Cash' ? `
+            <a href="https://wa.me/6281364106313?text=${encodeURIComponent(`Halo kasir, saya sudah bayar pesanan ${order.nomorAntrian} (${fmtRp(order.total)} - ${order.metode}) atas nama ${nama}. Ini bukti bayarnya:`)}" target="_blank" class="w-full inline-flex items-center justify-center gap-1.5 rounded-full border border-green-600 text-green-700 py-2.5 text-xs font-bold hover:bg-green-50 transition">
+              <span class="material-symbols-outlined text-[16px]">chat</span>
+              <span>Kirim Bukti Bayar ke WA Kasir</span>
+            </a>
+          ` : ''}
           <button type="button" onclick="App.closeCheckoutModal(); App.render();" class="w-full rounded-full border border-slate-200 py-2.5 text-xs font-semibold text-slate-600">
             Kembali ke Menu
           </button>
@@ -842,7 +883,7 @@ window.App = (function () {
                       <p class="text-xs text-slate-500">${fmtRp(it.harga)} / porsi</p>
                     </div>
                   </div>
-                  <span class="font-mono text-sm font-semibold">${fmtRp(it.qty * it.harga)}</span>
+                  <span class="font-mono text-sm font-semibold">${fmtRp(calcLineTotal(it))}</span>
                 </div>
               `).join('')}
             </div>
@@ -914,10 +955,16 @@ window.App = (function () {
                   `;
                 }).join('')}
               </div>
-              <button type="button" onclick="App.navigate('order')" class="inline-flex items-center gap-1 rounded-full bg-red-50 text-brand-red border border-red-200 px-3.5 py-2 text-xs font-bold hover:bg-brand-red hover:text-white transition">
-                <span class="material-symbols-outlined text-[16px]">add_circle</span>
-                <span>Pesanan Manual</span>
-              </button>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="App.toggleAutoPrint()" class="inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-bold border transition ${state.autoPrint ? 'bg-green-700 text-white border-green-700' : 'bg-slate-100 text-slate-600 border-slate-200'}">
+                  <span class="material-symbols-outlined text-[15px]">print</span>
+                  <span>Auto-Print: ${state.autoPrint ? 'ON' : 'OFF'}</span>
+                </button>
+                <button type="button" onclick="App.openManualOrderModal()" class="inline-flex items-center gap-1 rounded-full bg-red-50 text-brand-red border border-red-200 px-3.5 py-2 text-xs font-bold hover:bg-brand-red hover:text-white transition">
+                  <span class="material-symbols-outlined text-[16px]">add_circle</span>
+                  <span>Pesanan Tambahan</span>
+                </button>
+              </div>
             </section>
 
             <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -933,7 +980,7 @@ window.App = (function () {
                     </div>
                     <div class="font-mono text-[11px] text-slate-500 mt-1">${fmtWaktu(o.waktu)} • ${o.noWa} • ${o.metode}</div>
                     <div class="mt-2.5 space-y-1 text-xs">
-                      ${(o.items || []).map((it) => `<div class="flex justify-between"><span>${it.qty}x ${it.nama}</span><span class="font-mono">${fmtRp(it.qty * it.harga)}</span></div>`).join('')}
+                      ${(o.items || []).map((it) => `<div class="flex justify-between"><span>${it.qty}x ${it.nama}</span><span class="font-mono">${fmtRp(calcLineTotal(it))}</span></div>`).join('')}
                     </div>
                   </div>
                   <div>
@@ -992,8 +1039,151 @@ window.App = (function () {
             </section>
           </aside>
         </main>
+
+        <!-- Modal Pesanan Tambahan / Input Kasir Langsung -->
+        <div id="manual-order-modal" hidden class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 md:p-4">
+          <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-t-3xl md:rounded-2xl p-5 shadow-2xl flex flex-col gap-4 animate-slide-up">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <span class="font-label text-[11px] text-brand-red uppercase">INPUT LANGSUNG KASIR</span>
+                <h2 class="font-headline text-2xl font-bold text-slate-900 uppercase">PESANAN TAMBAHAN / WALK-IN</h2>
+              </div>
+              <button type="button" onclick="document.getElementById('manual-order-modal').hidden = true" class="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+            <div id="manual-order-body"></div>
+          </div>
+        </div>
       </div>
     `;
+    startKasirAutoPoll();
+  }
+
+  function toggleAutoPrint() {
+    state.autoPrint = !state.autoPrint;
+    localStorage.setItem('bp_auto_print', state.autoPrint ? '1' : '0');
+    if (state.autoPrint) {
+      // Tandai order lama agar tidak ikut tercetak massal saat baru dinyalakan
+      const printed = JSON.parse(localStorage.getItem('bp_printed_ids') || '[]');
+      state.pesanan.forEach((p) => { if (!printed.includes(p.idOrder)) printed.push(p.idOrder); });
+      localStorage.setItem('bp_printed_ids', JSON.stringify(printed));
+      showToast('Auto-Print Kasir AKTIF! Pesanan baru akan langsung dicetak.');
+    } else {
+      showToast('Auto-Print Kasir dimatikan.');
+    }
+    render();
+  }
+
+  function startKasirAutoPoll() {
+    if (state.autoRefreshTimer) clearInterval(state.autoRefreshTimer);
+    if (state.view !== 'kasir') return;
+    state.autoRefreshTimer = setInterval(async () => {
+      if (state.view !== 'kasir' || !state.token) {
+        clearInterval(state.autoRefreshTimer);
+        return;
+      }
+      await loadDashboard();
+      if (state.autoPrint && state.pesanan.length > 0) {
+        const printed = JSON.parse(localStorage.getItem('bp_printed_ids') || '[]');
+        const newOrders = state.pesanan.filter((p) => !printed.includes(p.idOrder));
+        if (newOrders.length > 0) {
+          newOrders.forEach((o) => printed.push(o.idOrder));
+          localStorage.setItem('bp_printed_ids', JSON.stringify(printed.slice(-300)));
+          showToast(`Pesanan baru ${newOrders[0].nomorAntrian} masuk! Mencetak struk...`);
+          window.PrinterHelper.printBrowserThermal(newOrders[0], state.toko);
+        }
+      }
+      if (state.view === 'kasir') renderKasirView(document.getElementById('app-root'));
+    }, 6000);
+  }
+
+  function openManualOrderModal() {
+    state.manualCart = {};
+    renderManualOrderModalBody();
+    document.getElementById('manual-order-modal').hidden = false;
+  }
+
+  function stepManualQty(id, delta) {
+    const cur = state.manualCart[id] || 0;
+    const next = Math.max(0, cur + delta);
+    if (next === 0) delete state.manualCart[id];
+    else state.manualCart[id] = next;
+    renderManualOrderModalBody();
+  }
+
+  function renderManualOrderModalBody() {
+    const body = document.getElementById('manual-order-body');
+    if (!body) return;
+    const total = state.produk.reduce((s, p) => {
+      const q = state.manualCart[p.id] || 0;
+      return s + (q > 0 ? calcLineTotal({ id: p.id, nama: p.nama, harga: p.harga, qty: q }) : 0);
+    }, 0);
+    body.innerHTML = `
+      <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl px-3">
+        ${state.produk.filter((p) => p.stok !== 'Habis').map((p) => `
+          <div class="py-2 flex items-center justify-between gap-2 text-xs">
+            <div>
+              <div class="font-bold text-slate-900">${p.nama}</div>
+              <div class="font-mono text-brand-red">${fmtRp(p.harga)}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="App.stepManualQty('${p.id}', -1)" class="w-7 h-7 rounded-full border border-slate-200 font-bold">-</button>
+              <span class="font-mono font-bold w-5 text-center">${state.manualCart[p.id] || 0}</span>
+              <button type="button" onclick="App.stepManualQty('${p.id}', 1)" class="w-7 h-7 rounded-full bg-brand-red text-white font-bold">+</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <input id="man-nama" type="text" value="Pelanggan Kasir" placeholder="Nama / No. Meja" class="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+        <input id="man-wa" type="tel" placeholder="No. WA (opsional)" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono" />
+      </div>
+      <div class="grid grid-cols-3 gap-2 mt-2">
+        <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="Cash" checked /> Cash</label>
+        <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="QRIS" /> QRIS</label>
+        <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="Transfer" /> Transfer</label>
+      </div>
+      <div class="flex items-center justify-between mt-3 pt-3 border-t border-slate-100">
+        <div>
+          <span class="text-[11px] text-slate-500 block">Total Tambahan</span>
+          <span class="font-headline text-2xl font-bold text-brand-red">${fmtRp(total)}</span>
+        </div>
+        <button type="button" onclick="App.submitManualOrder()" class="rounded-full bg-brand-red text-white px-5 py-2.5 text-xs font-bold hover:bg-light-primary transition shadow-md">
+          Simpan Lunas &amp; Cetak
+        </button>
+      </div>
+    `;
+  }
+
+  async function submitManualOrder() {
+    const items = Object.keys(state.manualCart).map((id) => {
+      const p = state.produk.find((x) => x.id === id);
+      return { id: p.id, nama: p.nama, harga: p.harga, qty: state.manualCart[id] };
+    });
+    if (items.length === 0) return showToast('Pilih minimal 1 menu.');
+    const nama = document.getElementById('man-nama').value.trim() || 'Pelanggan Kasir';
+    const wa = document.getElementById('man-wa').value.trim();
+    const metode = document.querySelector('input[name="man-metode"]:checked').value;
+
+    const res = await window.BazaarAPI.post('createOrder', {
+      data: {
+        requestId: 'MAN-' + Date.now(),
+        namaPemesan: nama,
+        noWa: wa,
+        metodeBayar: metode,
+        isPaid: true,
+        isManualKasir: true,
+        items
+      }
+    });
+    if (!res.success) return showToast(res.message || 'Gagal menyimpan pesanan tambahan.');
+    document.getElementById('manual-order-modal').hidden = true;
+    showToast(`Pesanan ${res.data.nomorAntrian} disimpan!`);
+    await loadDashboard();
+    render();
+    const saved = state.pesanan.find((p) => p.idOrder === res.data.idOrder);
+    if (saved) window.PrinterHelper.printBrowserThermal(saved, state.toko);
   }
 
   function setKasirTab(t) { state.kasirTab = t; render(); }
@@ -1049,9 +1239,8 @@ window.App = (function () {
     const habisCount = state.produk.filter((p) => p.stok === 'Habis').length;
     const tabs = [
       { id: 'semua', label: 'Semua' },
-      { id: 'Menu Spesial', label: 'Menu Spesial' },
-      { id: 'Makanan', label: 'Makanan' },
-      { id: 'Minuman Spesial', label: 'Minuman Spesial' },
+      { id: 'Kari', label: 'Kari' },
+      { id: 'Manis', label: 'Manis' },
       { id: 'Minuman', label: 'Minuman' },
       { id: 'habis', label: 'Stok Habis' }
     ];
@@ -1065,7 +1254,8 @@ window.App = (function () {
       return matchTab && matchQ;
     });
 
-    const makanan = filtered.filter((p) => (p.kategori || '').toLowerCase() !== 'minuman');
+    const kari = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'kari');
+    const manis = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'manis');
     const minuman = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'minuman');
 
     const renderProdCard = (p, idx) => `
@@ -1135,9 +1325,8 @@ window.App = (function () {
               <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
                 <input id="prd-nama" type="text" placeholder="Nama Menu" class="rounded-xl border border-slate-200 px-3 py-2 text-xs sm:col-span-2" />
                 <select id="prd-kat" class="rounded-xl border border-slate-200 px-3 py-2 text-xs">
-                  <option value="Menu Spesial">Menu Spesial</option>
-                  <option value="Makanan">Makanan</option>
-                  <option value="Minuman Spesial">Minuman Spesial</option>
+                  <option value="Kari">Kari</option>
+                  <option value="Manis">Manis</option>
                   <option value="Minuman">Minuman</option>
                 </select>
                 <input id="prd-harga" type="number" placeholder="Harga (Rp)" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono" />
@@ -1166,7 +1355,7 @@ window.App = (function () {
           </section>
 
           ${filtered.length === 0 ? `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-xs text-slate-500">Tidak ada menu pada kategori ini.</div>` :
-            renderGroup('MENU MAKANAN & CAMILAN', 'restaurant', makanan) + renderGroup('MENU MINUMAN', 'local_cafe', minuman)
+            renderGroup('MENU KARI', 'soup_kitchen', kari) + renderGroup('MENU MANIS &amp; SPESIAL', 'restaurant', manis) + renderGroup('MENU MINUMAN', 'local_cafe', minuman)
           }
         </main>
       </div>
@@ -1316,11 +1505,12 @@ window.App = (function () {
       const d = new Date(p.waktu);
       const key = isNaN(d.getTime()) ? 'Lainnya' : d.toLocaleDateString('en-CA');
       const label = isNaN(d.getTime()) ? 'Lainnya' : d.toLocaleDateString('id-ID', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
-      if (!dailyMap[key]) dailyMap[key] = { key, label, count: 0, qris: 0, transfer: 0, total: 0 };
+      if (!dailyMap[key]) dailyMap[key] = { key, label, count: 0, cash: 0, qris: 0, transfer: 0, total: 0 };
       const tot = Number(p.total) || 0;
       dailyMap[key].count++;
       dailyMap[key].total += tot;
       if (p.metode === 'Transfer') dailyMap[key].transfer += tot;
+      else if (p.metode === 'Cash') dailyMap[key].cash += tot;
       else dailyMap[key].qris += tot;
     });
     const dailyRows = Object.values(dailyMap).sort((a, b) => b.key.localeCompare(a.key));
@@ -1377,16 +1567,18 @@ window.App = (function () {
                       <tr class="border-b border-slate-200 text-slate-500 font-label uppercase">
                         <th class="py-2.5 pr-3">Tanggal</th>
                         <th class="py-2.5 px-2 text-center">Order</th>
+                        <th class="py-2.5 px-2 text-right">Cash</th>
                         <th class="py-2.5 px-2 text-right">QRIS</th>
                         <th class="py-2.5 px-2 text-right">Transfer</th>
                         <th class="py-2.5 pl-2 text-right">Total Omzet</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                      ${dailyRows.length === 0 ? '<tr><td colspan="5" class="py-6 text-center text-slate-400">Belum ada transaksi lunas.</td></tr>' : dailyRows.map((r) => `
+                      ${dailyRows.length === 0 ? '<tr><td colspan="6" class="py-6 text-center text-slate-400">Belum ada transaksi lunas.</td></tr>' : dailyRows.map((r) => `
                         <tr class="hover:bg-slate-50/70">
                           <td class="py-2.5 pr-3 font-semibold text-slate-900">${r.label}</td>
                           <td class="py-2.5 px-2 text-center font-mono">${r.count}</td>
+                          <td class="py-2.5 px-2 text-right font-mono">${fmtRp(r.cash)}</td>
                           <td class="py-2.5 px-2 text-right font-mono">${fmtRp(r.qris)}</td>
                           <td class="py-2.5 px-2 text-right font-mono">${fmtRp(r.transfer)}</td>
                           <td class="py-2.5 pl-2 text-right font-mono font-bold text-brand-red">${fmtRp(r.total)}</td>
@@ -1727,8 +1919,8 @@ window.App = (function () {
   return {
     navigate, render, logout, showToast, openPinModal, closePinModal, submitPin,
     setCategory, setSearchMenu, setDrinkPref, openItemModal, setModalVarian, stepModalQty, confirmModalAdd, addToCart,
-    openCheckoutModal, closeCheckoutModal, submitOrder, refreshNota,
-    setKasirTab, confirmPay, setOrderStatus, callQueue, printOrder, sendWaNota,
+    openCheckoutModal, closeCheckoutModal, downloadQrisImage, submitOrder, refreshNota,
+    setKasirTab, toggleAutoPrint, openManualOrderModal, stepManualQty, submitManualOrder, confirmPay, setOrderStatus, callQueue, printOrder, sendWaNota,
     saveProduct, openNewProductForm, editProduct, setProdukTab, setProdukSearch, toggleStock, deleteProduct, exportCustomersCsv,
     quickAskAI, sendAskAI, setLaporanPeriod, exportDailyCsv, saveSettings, saveSecrets,
     refreshOrderQr, copyBuyerLink, printOrderQrPoster

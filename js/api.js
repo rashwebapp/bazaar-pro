@@ -3,7 +3,7 @@
  */
 window.BazaarAPI = (function () {
   const inFlight = new Map();
-  const DEMO_KEY = 'bazaar_pro_demo_db_v5';
+  const DEMO_KEY = 'bazaar_pro_demo_db_v7';
 
   function getGasUrl() {
     const urlParam = new URLSearchParams(window.location.search).get('api');
@@ -32,20 +32,21 @@ window.BazaarAPI = (function () {
         modeWa: 'Manual_1Klik'
       },
       produk: [
-        { id: 'PRD-001', nama: 'Mie Goreng Mamak', kategori: 'Menu Spesial', harga: 25000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/mie_goreng_mamak.jpg', deskripsi: 'Mie goreng khas mamak dengan bumbu rempah & telur', badge: 'Spesial' },
-        { id: 'PRD-002', nama: 'Martabak Daging', kategori: 'Menu Spesial', harga: 35000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/martabak_daging.jpg', deskripsi: 'Martabak daging cincang berbumbu dengan kuah kari', badge: 'Spesial' },
-        { id: 'PRD-003', nama: 'Roti Canai Kosong', kategori: 'Makanan', harga: 12000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_kari.jpg', deskripsi: 'Disajikan dengan kuah kari gurih', badge: 'Pakai Kari' },
-        { id: 'PRD-004', nama: 'Roti Canai Telur', kategori: 'Makanan', harga: 18000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_telur.jpg', deskripsi: 'Disajikan dengan kuah kari gurih', badge: 'Pakai Kari' },
-        { id: 'PRD-005', nama: 'Roti Canai Telur Keju', kategori: 'Makanan', harga: 20000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_telur.jpg', deskripsi: 'Disajikan dengan kuah kari gurih', badge: 'Pakai Kari' },
-        { id: 'PRD-006', nama: 'Roti Canai Telur Bawang', kategori: 'Makanan', harga: 20000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_telur.jpg', deskripsi: 'Disajikan dengan kuah kari gurih', badge: 'Pakai Kari' },
-        { id: 'PRD-007', nama: 'Roti Canai Coklat', kategori: 'Makanan', harga: 15000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_coklat.jpg', deskripsi: 'Roti canai manis isi coklat lumer', badge: '' },
-        { id: 'PRD-008', nama: 'Roti Canai Keju', kategori: 'Makanan', harga: 18000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_keju.jpg', deskripsi: 'Roti canai gurih tabur keju melimpah', badge: '' },
-        { id: 'PRD-009', nama: 'Roti Canai Coklat Keju', kategori: 'Makanan', harga: 20000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_manis.jpg', deskripsi: 'Perpaduan coklat lumer dan keju gurih', badge: 'Favorit' },
-        { id: 'PRD-010', nama: 'Teh Tarik', kategori: 'Minuman Spesial', harga: 13000, hargaDingin: 15000, stok: 'Tersedia', foto: './images/menu/teh_tarik.jpg', deskripsi: 'Teh tarik Malaysia creamy (Panas / Dingin)', badge: 'Spesial' },
-        { id: 'PRD-011', nama: 'Milo Malaysia', kategori: 'Minuman Spesial', harga: 15000, hargaDingin: 18000, stok: 'Tersedia', foto: './images/menu/milo_malaysia.jpg', deskripsi: 'Milo Malaysia pekat nikmat (Panas / Dingin)', badge: 'Spesial' },
-        { id: 'PRD-012', nama: 'Teh Manis', kategori: 'Minuman', harga: 5000, hargaDingin: 7000, stok: 'Tersedia', foto: './images/menu/teh_kopi.jpg', deskripsi: 'Teh manis pilihan (Panas / Dingin)', badge: '' },
-        { id: 'PRD-013', nama: 'Teh Tawar', kategori: 'Minuman', harga: 3000, hargaDingin: 5000, stok: 'Tersedia', foto: './images/menu/teh_kopi.jpg', deskripsi: 'Teh tawar segar (Panas / Dingin)', badge: '' },
-        { id: 'PRD-014', nama: 'Kopi Hitam', kategori: 'Minuman', harga: 10000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/teh_kopi.jpg', deskripsi: 'Kopi hitam klasik mantap', badge: '' }
+        { id: 'PRD-001', nama: 'Roti Canai Telor', kategori: 'Kari', harga: 15000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_telur.jpg', deskripsi: 'Disajikan dengan kuah kari gurih', badge: 'Kari' },
+        { id: 'PRD-002', nama: 'Roti Canai Telor Keju', kategori: 'Kari', harga: 20000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_telur.jpg', deskripsi: 'Telur & keju dengan kuah kari gurih', badge: 'Kari' },
+        { id: 'PRD-003', nama: 'Roti Canai Telor Bawang', kategori: 'Kari', harga: 15000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_telur.jpg', deskripsi: 'Telur & bawang dengan kuah kari gurih', badge: 'Kari' },
+        { id: 'PRD-004', nama: 'Roti Canai Sarang Burung', kategori: 'Kari', harga: 20000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_telur.jpg', deskripsi: 'Telur setengah matang dengan kuah kari', badge: 'Kari' },
+        { id: 'PRD-005', nama: 'Martabak Daging', kategori: 'Kari', harga: 30000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/martabak_daging.jpg', deskripsi: 'Martabak daging cincang dengan kuah kari', badge: 'Kari' },
+        { id: 'PRD-006', nama: 'Roti Canai Coklat', kategori: 'Manis', harga: 15000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_coklat.jpg', deskripsi: 'Isian coklat lumer di dalam', badge: 'Manis' },
+        { id: 'PRD-007', nama: 'Roti Canai Keju', kategori: 'Manis', harga: 15000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_keju.jpg', deskripsi: 'Isian keju leleh di dalam', badge: 'Manis' },
+        { id: 'PRD-008', nama: 'Roti Canai Coklat Keju', kategori: 'Manis', harga: 20000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/roti_canai_manis.jpg', deskripsi: 'Perpaduan coklat & keju di dalam', badge: 'Favorit' },
+        { id: 'PRD-009', nama: 'Nasi Lemak Telor', kategori: 'Manis', harga: 10000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/nasi_lemak.jpg', deskripsi: 'Nasi lemak gurih dengan telur & sambal', badge: '' },
+        { id: 'PRD-010', nama: 'Nasi Lemak Ayam', kategori: 'Manis', harga: 15000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/nasi_lemak.jpg', deskripsi: 'Nasi lemak gurih dengan ayam & sambal', badge: '' },
+        { id: 'PRD-011', nama: 'Mie Goreng Mamak', kategori: 'Manis', harga: 20000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/mie_goreng_mamak.jpg', deskripsi: 'Mie goreng khas Malaysia bumbu rempah', badge: '' },
+        { id: 'PRD-012', nama: 'Teh Tarik', kategori: 'Minuman', harga: 15000, hargaDingin: 15000, stok: 'Tersedia', foto: './images/menu/teh_tarik.jpg', deskripsi: 'Teh tarik khas Malaysia (Panas / Dingin)', badge: 'Spesial' },
+        { id: 'PRD-013', nama: 'Manggo Thai', kategori: 'Minuman', harga: 10000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/manggo_thai.jpg', deskripsi: 'Minuman mangga creamy segar', badge: '' },
+        { id: 'PRD-014', nama: 'Semangka Palestin', kategori: 'Minuman', harga: 10000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/semangka_palestin.jpg', deskripsi: 'Jus semangka merah segar dingin', badge: '' },
+        { id: 'PRD-015', nama: 'Aneka Kue-Kue', kategori: 'Manis', harga: 4000, hargaDingin: 0, stok: 'Tersedia', foto: './images/menu/kue_kue.jpg', deskripsi: 'Rp 4.000/pcs • 4 pcs otomatis Rp 15.000', badge: '4 = 15K' }
       ],
       pesanan: [
         {
@@ -94,13 +95,17 @@ window.BazaarAPI = (function () {
         const dup = db.pesanan.find((p) => p.requestId === d.requestId);
         if (dup) return { success: true, data: dup, deduplicated: true };
       }
-      const total = d.items.reduce((s, it) => s + it.harga * it.qty, 0);
+      const total = d.items.reduce((s, it) => {
+        if (it.subtotal !== undefined) return s + Number(it.subtotal);
+        const isKue = it.id === 'PRD-015' || (it.nama || '').toLowerCase().includes('kue');
+        return s + (isKue ? (Math.floor(it.qty / 4) * 15000 + (it.qty % 4) * it.harga) : (it.harga * it.qty));
+      }, 0);
       const antrian = 'A-' + String(db.pesanan.length + 13).padStart(3, '0');
       const idOrder = 'ORD-' + Date.now().toString().slice(-4);
       const order = {
         idOrder, requestId: d.requestId || '', nomorAntrian: antrian, waktu: new Date().toISOString(),
-        namaPemesan: d.namaPemesan, noWa: d.noWa, items: d.items,
-        total, metode: d.metodeBayar || 'QRIS', statusBayar: 'Menunggu',
+        namaPemesan: d.namaPemesan, noWa: d.noWa || '-', items: d.items,
+        total, metode: d.metodeBayar || 'QRIS', statusBayar: d.isPaid ? 'Lunas' : 'Menunggu',
         statusPesanan: 'Diproses', statusNotaWa: 'Belum', catatan: d.catatan || '', sig: 'DEMO-SIG'
       };
       db.pesanan.unshift(order);
