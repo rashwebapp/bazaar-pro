@@ -742,14 +742,35 @@ window.App = (function () {
     }
   }
 
-  // ---------------- 2. NOTA DIGITAL (TERHUBUNG DALAM 1 HUB) ----------------
+  // ---------------- 2. NOTA DIGITAL (KHUSUS STATUS PESANAN & NOTA PELANGGAN) ----------------
   async function renderNotaDigital(idOrder, sig) {
     state.view = 'nota';
     const root = document.getElementById('app-root');
-    root.innerHTML = `<div class="min-h-screen bg-slate-50">${renderHubHeader()}<div class="max-w-md mx-auto p-8 text-center text-sm text-slate-500">Memuat Nota Digital...</div></div>`;
+    const isStaff = Boolean(state.token);
+    const notaHeader = (storeName = state.toko.nama || 'BAZAAR PRO') => `
+      <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-3">
+        <div class="max-w-md mx-auto flex items-center justify-between gap-2">
+          ${isStaff ? `
+            <button type="button" onclick="App.navigate('kasir')" class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+              <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+              <span>Hub</span>
+            </button>
+          ` : `
+            <a href="./index.html?mode=buyer" class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+              <span class="material-symbols-outlined text-[16px]">storefront</span>
+              <span>Menu</span>
+            </a>
+          `}
+          <span class="font-headline text-lg font-bold text-slate-900 uppercase tracking-tight">STATUS PESANAN</span>
+          <span class="rounded-full bg-red-50 text-brand-red px-3 py-1 font-label text-[10px] font-bold uppercase">${storeName}</span>
+        </div>
+      </header>
+    `;
+
+    root.innerHTML = `<div class="min-h-screen bg-slate-50">${notaHeader()}<div class="max-w-md mx-auto p-8 text-center text-sm text-slate-500">Memuat Status &amp; Nota Digital...</div></div>`;
     const res = await window.BazaarAPI.get('nota', { id: idOrder, sig });
     if (!res.success || !res.data) {
-      root.innerHTML = `<div class="min-h-screen bg-slate-50">${renderHubHeader()}<div class="max-w-md mx-auto p-8 text-center text-brand-red font-semibold">${res.message || 'Nota tidak ditemukan.'}</div></div>`;
+      root.innerHTML = `<div class="min-h-screen bg-slate-50">${notaHeader()}<div class="max-w-md mx-auto p-8 text-center text-brand-red font-semibold">${res.message || 'Nota tidak ditemukan.'}</div></div>`;
       return;
     }
     const o = res.data;
@@ -760,7 +781,7 @@ window.App = (function () {
 
     root.innerHTML = `
       <div class="min-h-screen flex flex-col bg-slate-50 pb-16">
-        ${renderHubHeader()}
+        ${notaHeader(o.toko.nama)}
         <main class="max-w-md w-full mx-auto px-4 py-6 flex flex-col gap-4 page-enter">
           <section class="bg-gradient-to-br from-brand-red to-light-primary text-white rounded-2xl p-6 shadow-lg flex flex-col gap-4">
             <div class="flex items-center justify-between gap-2">
@@ -785,7 +806,7 @@ window.App = (function () {
               <div class="flex flex-col gap-1"><div class="h-1.5 rounded-full ${siap ? 'bg-white' : 'bg-white/30'}"></div><span class="font-label text-[10px] uppercase text-center">Siap Diambil</span></div>
             </div>
 
-            <button type="button" onclick="App.navigate('nota')" class="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-white text-brand-red py-2.5 text-xs font-bold hover:bg-red-50 transition shadow-sm">
+            <button type="button" onclick="App.refreshNota('${o.idOrder}', '${o.sig || ''}')" class="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-white text-brand-red py-2.5 text-xs font-bold hover:bg-red-50 transition shadow-sm">
               <span class="material-symbols-outlined text-[18px]">refresh</span>
               <span>Cek Status Antrian</span>
             </button>
@@ -851,6 +872,10 @@ window.App = (function () {
       </div>
     `;
     window.QRISHelper.renderQR(document.getElementById('nota-qr-box'), window.location.href, 112);
+  }
+
+  function refreshNota(idOrder, sig) {
+    return renderNotaDigital(idOrder, sig);
   }
 
   // ---------------- 3. KASIR & ANTRIAN ----------------
@@ -1702,7 +1727,7 @@ window.App = (function () {
   return {
     navigate, render, logout, showToast, openPinModal, closePinModal, submitPin,
     setCategory, setSearchMenu, setDrinkPref, openItemModal, setModalVarian, stepModalQty, confirmModalAdd, addToCart,
-    openCheckoutModal, closeCheckoutModal, submitOrder,
+    openCheckoutModal, closeCheckoutModal, submitOrder, refreshNota,
     setKasirTab, confirmPay, setOrderStatus, callQueue, printOrder, sendWaNota,
     saveProduct, openNewProductForm, editProduct, setProdukTab, setProdukSearch, toggleStock, deleteProduct, exportCustomersCsv,
     quickAskAI, sendAskAI, setLaporanPeriod, exportDailyCsv, saveSettings, saveSecrets,
