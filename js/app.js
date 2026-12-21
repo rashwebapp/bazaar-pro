@@ -18,12 +18,19 @@ window.App = (function () {
     kategoriAktif: 'semua',
     searchMenu: '',
     cart: JSON.parse(localStorage.getItem('bp_cart') || '[]'),
-    activeOrder: JSON.parse(localStorage.getItem('bp_active_order') || 'null'),
+    activeOrder: (() => {
+      const saved = JSON.parse(localStorage.getItem('bp_active_order') || 'null');
+      if (saved && saved.waktu && new Date(saved.waktu).toLocaleDateString('en-CA') !== new Date().toLocaleDateString('en-CA')) {
+        localStorage.removeItem('bp_active_order');
+        return null;
+      }
+      return saved;
+    })(),
     pesanan: [],
     pelanggan: [],
     settings: {},
     secretsStatus: {},
-    kasirTab: 'menunggu',
+    kasirTab: 'aktif',
     autoPrint: localStorage.getItem('bp_auto_print') === '1',
     autoRefreshTimer: null,
     manualCart: {},
@@ -919,21 +926,31 @@ window.App = (function () {
     return renderNotaDigital(idOrder, sig);
   }
 
-  // ---------------- 3. KASIR & ANTRIAN ----------------
+  // ---------------- 3. KASIR & ANTRIAN (RESET HARIAN OTOMATIS + 1 LAYAR SEMUA AKTIF) ----------------
   function renderKasirView(root) {
-    const menunggu = state.pesanan.filter((p) => p.statusBayar === 'Menunggu');
-    const diproses = state.pesanan.filter((p) => p.statusBayar === 'Lunas' && p.statusPesanan === 'Diproses');
-    const siap = state.pesanan.filter((p) => p.statusPesanan === 'Siap');
-    const selesai = state.pesanan.filter((p) => p.statusPesanan === 'Selesai');
-    const list = { menunggu, diproses, siap, selesai }[state.kasirTab] || menunggu;
-    const lunasAll = state.pesanan.filter((p) => p.statusBayar === 'Lunas');
+    const todayKey = new Date().toLocaleDateString('en-CA');
+    const pesananHariIni = state.pesanan.filter((p) => {
+      if (!p.waktu) return false;
+      return new Date(p.waktu).toLocaleDateString('en-CA') === todayKey;
+    });
+
+    const menunggu = pesananHariIni.filter((p) => p.statusBayar === 'Menunggu');
+    const diproses = pesananHariIni.filter((p) => p.statusBayar === 'Lunas' && p.statusPesanan === 'Diproses');
+    const siap = pesananHariIni.filter((p) => p.statusPesanan === 'Siap');
+    const selesai = pesananHariIni.filter((p) => p.statusPesanan === 'Selesai');
+    const aktif = pesananHariIni.filter((p) => p.statusPesanan !== 'Selesai' && p.statusPesanan !== 'Batal');
+    const list = { aktif, menunggu, diproses, siap, selesai }[state.kasirTab] || aktif;
+    const lunasAll = pesananHariIni.filter((p) => p.statusBayar === 'Lunas');
     const omzet = lunasAll.reduce((s, p) => s + (Number(p.total) || 0), 0);
-    const activeQ = state.activeQueueCall || state.pesanan[0] || { nomorAntrian: 'A-012', namaPemesan: 'BUDI SANTOSO', items: [], metode: 'QRIS', statusBayar: 'Lunas' };
+    const activeQ = state.activeQueueCall && new Date(state.activeQueueCall.waktu || 0).toLocaleDateString('en-CA') === todayKey
+      ? state.activeQueueCall
+      : (pesananHariIni[0] || { nomorAntrian: 'A-000', namaPemesan: 'SIAP MELAYANI', items: [], metode: '-', statusBayar: '-' });
 
     const tabs = [
-      { id: 'menunggu', icon: 'schedule', label: 'Menunggu Bayar', count: menunggu.length },
+      { id: 'aktif', icon: 'bolt', label: 'Semua Aktif', count: aktif.length },
+      { id: 'menunggu', icon: 'schedule', label: 'Menunggu', count: menunggu.length },
       { id: 'diproses', icon: 'skillet', label: 'Diproses', count: diproses.length },
-      { id: 'siap', icon: 'check_circle', label: 'Siap Diambil', count: siap.length },
+      { id: 'siap', icon: 'check_circle', label: 'Siap', count: siap.length },
       { id: 'selesai', icon: 'task_alt', label: 'Selesai', count: selesai.length }
     ];
 
@@ -976,7 +993,10 @@ window.App = (function () {
                         <span class="font-mono font-bold text-sm text-brand-red bg-red-50 px-2 py-0.5 rounded-lg">${o.nomorAntrian}</span>
                         <span class="ml-1.5 font-bold text-sm text-slate-900">${o.namaPemesan}</span>
                       </div>
-                      <span class="rounded-full px-2.5 py-0.5 font-label text-[10px] uppercase font-bold ${o.statusBayar === 'Lunas' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}">${o.statusBayar}</span>
+                      <div class="flex items-center gap-1">
+                        <span class="rounded-full px-2 py-0.5 font-label text-[10px] uppercase font-bold ${o.statusBayar === 'Lunas' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}">${o.statusBayar}</span>
+                        <span class="rounded-full px-2 py-0.5 font-label text-[10px] uppercase font-bold ${o.statusPesanan === 'Siap' ? 'bg-red-100 text-brand-red' : o.statusPesanan === 'Selesai' ? 'bg-slate-100 text-slate-600' : 'bg-blue-50 text-blue-700'}">${o.statusPesanan}</span>
+                      </div>
                     </div>
                     <div class="font-mono text-[11px] text-slate-500 mt-1">${fmtWaktu(o.waktu)} • ${o.noWa} • ${o.metode}</div>
                     <div class="mt-2.5 space-y-1 text-xs">
@@ -990,7 +1010,7 @@ window.App = (function () {
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                       ${o.statusBayar !== 'Lunas' ? `<button type="button" onclick="App.confirmPay('${o.idOrder}')" class="rounded-full bg-green-700 text-white px-3 py-1 text-[11px] font-bold hover:bg-green-800 transition">✓ Lunas</button>` : ''}
-                      ${o.statusPesanan === 'Diproses' ? `<button type="button" onclick="App.setOrderStatus('${o.idOrder}', 'Siap')" class="rounded-full bg-brand-red text-white px-3 py-1 text-[11px] font-bold">Siap</button>` : o.statusPesanan === 'Siap' ? `<button type="button" onclick="App.setOrderStatus('${o.idOrder}', 'Selesai')" class="rounded-full bg-slate-900 text-white px-3 py-1 text-[11px] font-bold">Selesai</button>` : ''}
+                      ${o.statusPesanan === 'Diproses' ? `<button type="button" onclick="App.siapDanPanggil('${o.idOrder}', '${o.nomorAntrian}', '${o.namaPemesan.replace(/'/g, '')}')" class="rounded-full bg-brand-red text-white px-3 py-1 text-[11px] font-bold">Siap &amp; Panggil</button>` : o.statusPesanan === 'Siap' ? `<button type="button" onclick="App.setOrderStatus('${o.idOrder}', 'Selesai')" class="rounded-full bg-slate-900 text-white px-3 py-1 text-[11px] font-bold">✓ Selesai</button>` : ''}
                       <button type="button" onclick="App.callQueue('${o.nomorAntrian}', '${o.namaPemesan.replace(/'/g, '')}')" class="rounded-full border border-brand-red text-brand-red px-3 py-1 text-[11px] font-bold hover:bg-red-50">Panggil</button>
                       <button type="button" onclick="App.printOrder('${o.idOrder}', 'browser')" class="rounded-full border border-slate-200 px-3 py-1 text-[11px] font-semibold hover:bg-slate-50">Struk</button>
                       <button type="button" onclick="App.sendWaNota('${o.idOrder}')" class="rounded-full border border-green-600 text-green-700 px-3 py-1 text-[11px] font-bold hover:bg-green-50">${o.statusNotaWa === 'Terkirim' ? '✓ WA' : 'WA Nota'}</button>
@@ -1032,9 +1052,9 @@ window.App = (function () {
                 <span class="text-xs text-green-700 font-semibold">${lunasAll.length} order lunas</span>
               </div>
               <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-                <span class="font-label text-[11px] text-slate-500 uppercase">TRANSAKSI</span>
-                <div class="font-headline text-2xl font-bold text-slate-900 mt-1">${state.pesanan.length} Order</div>
-                <span class="text-xs text-slate-500">Total antrian</span>
+                <span class="font-label text-[11px] text-slate-500 uppercase">TRANSAKSI HARI INI</span>
+                <div class="font-headline text-2xl font-bold text-slate-900 mt-1">${pesananHariIni.length} Order</div>
+                <span class="text-xs text-slate-500">Reset otomatis tiap hari</span>
               </div>
             </section>
           </aside>
@@ -1201,6 +1221,11 @@ window.App = (function () {
     showToast(res.message || 'Status diperbarui.');
     await loadDashboard();
     render();
+  }
+
+  async function siapDanPanggil(idOrder, antrian, nama) {
+    await setOrderStatus(idOrder, 'Siap');
+    callQueue(antrian, nama);
   }
 
   function callQueue(antrian, nama) {
@@ -1920,7 +1945,7 @@ window.App = (function () {
     navigate, render, logout, showToast, openPinModal, closePinModal, submitPin,
     setCategory, setSearchMenu, setDrinkPref, openItemModal, setModalVarian, stepModalQty, confirmModalAdd, addToCart,
     openCheckoutModal, closeCheckoutModal, downloadQrisImage, submitOrder, refreshNota,
-    setKasirTab, toggleAutoPrint, openManualOrderModal, stepManualQty, submitManualOrder, confirmPay, setOrderStatus, callQueue, printOrder, sendWaNota,
+    setKasirTab, toggleAutoPrint, openManualOrderModal, stepManualQty, submitManualOrder, confirmPay, setOrderStatus, siapDanPanggil, callQueue, printOrder, sendWaNota,
     saveProduct, openNewProductForm, editProduct, setProdukTab, setProdukSearch, toggleStock, deleteProduct, exportCustomersCsv,
     quickAskAI, sendAskAI, setLaporanPeriod, exportDailyCsv, saveSettings, saveSecrets,
     refreshOrderQr, copyBuyerLink, printOrderQrPoster
