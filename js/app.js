@@ -1478,29 +1478,65 @@ window.App = (function () {
     const qrImg = document.querySelector('#order-qr-preview img');
     const imgData = qrCanvas ? qrCanvas.toDataURL('image/png') : (qrImg ? qrImg.src : '');
 
-    const win = window.open('', '_blank', 'width=520,height=720');
+    const win = window.open('', '_blank', 'width=580,height=820');
     win.document.write(`
       <!DOCTYPE html><html><head><title>Poster QR ${nama}</title>
+      <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
       <style>
-        body { font-family: sans-serif; display:flex; justify-content:center; align-items:center; min-height:100vh; margin:0; background:#fff; }
-        .poster { border: 6px solid #D92632; border-radius: 24px; padding: 36px 28px; text-align:center; width: 340px; }
-        .tag { color:#D92632; font-weight:800; font-size:13px; letter-spacing:2px; }
-        h1 { margin: 8px 0 4px; font-size: 30px; text-transform:uppercase; }
-        .sub { color:#475569; font-size:13px; margin-bottom:20px; }
-        .qr { padding: 14px; border: 2px dashed #CBD5E1; border-radius: 16px; display:inline-block; }
-        .qr img { width: 220px; height: 220px; display:block; }
-        .meja { margin-top: 16px; background:#D92632; color:#fff; display:inline-block; padding:6px 18px; border-radius:999px; font-weight:700; font-size:14px; }
-        .foot { margin-top: 18px; font-size:12px; color:#64748B; }
+        @page { size: A5 portrait; margin: 8mm; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; display:flex; justify-content:center; align-items:center; min-height:100vh; margin:0; background:#F8FAFC; }
+        .poster {
+          width: 400px; background:#fff; border: 5px solid #D92632; border-radius: 28px;
+          overflow: hidden; box-shadow: 0 12px 30px rgba(0,0,0,0.08); text-align:center;
+        }
+        .hero {
+          background: linear-gradient(135deg, #B4001E 0%, #D92632 100%);
+          color:#fff; padding: 24px 20px 36px; position: relative;
+        }
+        .pill {
+          display:inline-block; background:#fff; color:#B4001E; font-weight:800;
+          font-size:10px; letter-spacing:1.5px; padding:5px 14px; border-radius:999px; text-transform:uppercase;
+        }
+        .hero h1 { font-family:'Barlow Condensed', sans-serif; margin: 10px 0 4px; font-size: 38px; line-height:1; text-transform:uppercase; letter-spacing:0.5px; }
+        .hero .sub { font-size:12px; opacity:0.9; }
+        .card {
+          background:#fff; margin: -20px 22px 0; border-radius: 22px; padding: 18px 16px;
+          border: 1px solid #E2E8F0; box-shadow: 0 8px 20px rgba(15,23,42,0.06); position: relative;
+        }
+        .cta {
+          background:#D92632; color:#fff; font-weight:800; font-size:14px; letter-spacing:0.5px;
+          padding: 10px 16px; border-radius:999px; display:block; margin-bottom: 14px; text-transform:uppercase;
+        }
+        .qr { padding: 10px; border: 2px dashed #CBD5E1; border-radius: 16px; display:inline-block; background:#fff; }
+        .qr img { width: 210px; height: 210px; display:block; }
+        .meja { margin-top: 10px; background:#FEF2F2; color:#B4001E; border:1px solid #FECACA; display:inline-block; padding:4px 14px; border-radius:999px; font-weight:700; font-size:12px; }
+        .steps { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; padding: 16px 22px 10px; }
+        .step { background:#FFF1F2; border:1px solid #FECDD3; border-radius:12px; padding:8px 4px; }
+        .step b { display:block; font-size:11px; color:#B4001E; }
+        .step span { font-size:10px; color:#475569; }
+        .foot { padding: 6px 20px 18px; font-size:11px; color:#64748B; }
+        @media print { body { background:#fff; } .poster { box-shadow:none; } }
       </style></head><body>
         <div class="poster">
-          <div class="tag">SCAN UNTUK PESAN MANDIRI</div>
-          <h1>${nama}</h1>
-          <div class="sub">${alamat}</div>
-          <div class="qr"><img src="${imgData}" /></div>
-          ${meja ? `<div><span class="meja">${meja}</span></div>` : ''}
-          <div class="foot">1. Scan QR &bull; 2. Pilih Menu &bull; 3. Bayar QRIS/Transfer<br/>Pesanan langsung masuk ke kasir!</div>
+          <div class="hero">
+            <span class="pill">SELF-ORDER • TANPA ANTRE</span>
+            <h1>${nama}</h1>
+            <div class="sub">${alamat}</div>
+          </div>
+          <div class="card">
+            <div class="cta">SCAN DISINI UNTUK MEMESAN</div>
+            <div class="qr"><img src="${imgData}" /></div>
+            ${meja ? `<div><span class="meja">${meja}</span></div>` : ''}
+          </div>
+          <div class="steps">
+            <div class="step"><b>1. SCAN QR</b><span>Kamera HP</span></div>
+            <div class="step"><b>2. PILIH MENU</b><span>Isi Nama &amp; WA</span></div>
+            <div class="step"><b>3. BAYAR</b><span>QRIS / Transfer</span></div>
+          </div>
+          <div class="foot">Pesanan langsung masuk ke kasir &amp; dapat nomor antrian!</div>
         </div>
-        <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script>
+        <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 300); };<\/script>
       </body></html>
     `);
     win.document.close();
