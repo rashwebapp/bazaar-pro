@@ -721,6 +721,16 @@ window.App = (function () {
           <span class="text-xs font-semibold">Catatan (Opsional)</span>
           <input id="co-catatan" type="text" placeholder="Mis. Es sedikit" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-brand-red focus:outline-none" />
         </label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="border-2 border-sky-200 bg-sky-50/50 rounded-xl p-2.5 flex items-center gap-2 cursor-pointer text-xs font-bold text-sky-900">
+            <input type="radio" name="co-tipe" value="Makan di Tempat" checked class="text-sky-600 focus:ring-sky-600" />
+            <span>🍽 Makan di Tempat</span>
+          </label>
+          <label class="border-2 border-amber-200 bg-amber-50/50 rounded-xl p-2.5 flex items-center gap-2 cursor-pointer text-xs font-bold text-amber-900">
+            <input type="radio" name="co-tipe" value="Bungkus" class="text-amber-600 focus:ring-amber-600" />
+            <span>🛍 Bungkus / Take Away</span>
+          </label>
+        </div>
         <div class="grid grid-cols-3 gap-2 pt-1">
           <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 cursor-pointer text-xs font-semibold">
             <input type="radio" name="co-metode" value="QRIS" checked class="text-brand-red focus:ring-brand-red" /> QRIS
@@ -761,6 +771,7 @@ window.App = (function () {
     const nama = document.getElementById('co-nama').value.trim();
     const wa = document.getElementById('co-wa').value.trim();
     const catatan = document.getElementById('co-catatan').value.trim();
+    const tipePesanan = document.querySelector('input[name="co-tipe"]:checked')?.value || 'Makan di Tempat';
     const metode = document.querySelector('input[name="co-metode"]:checked').value;
 
     if (!nama) return showToast('Nama pemesan wajib diisi.');
@@ -775,7 +786,7 @@ window.App = (function () {
 
     try {
       const res = await window.BazaarAPI.post('createOrder', {
-        data: { requestId: state.checkoutReqId, namaPemesan: nama, noWa: wa, catatan, metodeBayar: metode, items: state.cart }
+        data: { requestId: state.checkoutReqId, namaPemesan: nama, noWa: wa, catatan, tipePesanan, metodeBayar: metode, items: state.cart }
       });
       if (!res.success) {
         state.isSubmittingOrder = false;
@@ -1043,39 +1054,46 @@ window.App = (function () {
             </section>
 
             <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              ${list.length === 0 ? `<div class="md:col-span-2 bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">Belum ada pesanan pada tab ini.</div>` : list.map((o) => `
-                <article class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs hover:shadow-md transition flex flex-col justify-between gap-3">
+              ${list.length === 0 ? `<div class="md:col-span-2 bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">Belum ada pesanan pada tab ini.</div>` : list.map((o) => {
+                const isBungkus = o.tipePesanan === 'Bungkus';
+                const cardStyle = isBungkus ? 'bg-amber-50/70 border-2 border-amber-400' : 'bg-white border-2 border-sky-300';
+                const tipeBadge = isBungkus
+                  ? '<span class="rounded-full px-2.5 py-0.5 font-label text-[10px] uppercase font-bold bg-amber-500 text-white">🛍 BUNGKUS</span>'
+                  : '<span class="rounded-full px-2.5 py-0.5 font-label text-[10px] uppercase font-bold bg-sky-600 text-white">🍽 MAKAN</span>';
+                return `
+                <article class="${cardStyle} rounded-2xl p-4 shadow-xs hover:shadow-md transition flex flex-col justify-between gap-3">
                   <div>
-                    <div class="flex items-start justify-between gap-2 border-b border-dashed border-slate-200 pb-2">
+                    <div class="flex items-start justify-between gap-2 border-b border-dashed border-slate-300/80 pb-2">
                       <div>
-                        <span class="font-mono font-bold text-sm text-brand-red bg-red-50 px-2 py-0.5 rounded-lg">${o.nomorAntrian}</span>
+                        <span class="font-mono font-bold text-sm text-brand-red bg-white px-2 py-0.5 rounded-lg border border-red-200">${o.nomorAntrian}</span>
                         <span class="ml-1.5 font-bold text-sm text-slate-900">${o.namaPemesan}</span>
                       </div>
-                      <div class="flex items-center gap-1">
+                      <div class="flex flex-wrap items-center justify-end gap-1">
+                        ${tipeBadge}
                         <span class="rounded-full px-2 py-0.5 font-label text-[10px] uppercase font-bold ${o.statusBayar === 'Lunas' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}">${o.statusBayar}</span>
                         <span class="rounded-full px-2 py-0.5 font-label text-[10px] uppercase font-bold ${o.statusPesanan === 'Siap' ? 'bg-red-100 text-brand-red' : o.statusPesanan === 'Selesai' ? 'bg-slate-100 text-slate-600' : 'bg-blue-50 text-blue-700'}">${o.statusPesanan}</span>
                       </div>
                     </div>
-                    <div class="font-mono text-[11px] text-slate-500 mt-1">${fmtWaktu(o.waktu)} • ${o.noWa} • ${o.metode}</div>
+                    <div class="font-mono text-[11px] text-slate-600 mt-1">${fmtWaktu(o.waktu)} • ${o.noWa} • ${o.metode}</div>
                     <div class="mt-2.5 space-y-1 text-xs">
                       ${(o.items || []).map((it) => `<div class="flex justify-between"><span>${it.qty}x ${it.nama}</span><span class="font-mono">${fmtRp(calcLineTotal(it))}</span></div>`).join('')}
                     </div>
                   </div>
                   <div>
-                    <div class="flex justify-between font-bold text-sm border-t border-slate-100 pt-2 mb-3">
+                    <div class="flex justify-between font-bold text-sm border-t border-slate-200/80 pt-2 mb-3">
                       <span>Total</span>
                       <span class="font-mono text-brand-red">${fmtRp(o.total)}</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                       ${o.statusBayar !== 'Lunas' ? `<button type="button" onclick="App.confirmPay('${o.idOrder}')" class="rounded-full bg-green-700 text-white px-3 py-1 text-[11px] font-bold hover:bg-green-800 transition">✓ Lunas</button>` : ''}
                       ${o.statusPesanan === 'Diproses' ? `<button type="button" onclick="App.siapDanPanggil('${o.idOrder}', '${o.nomorAntrian}', '${o.namaPemesan.replace(/'/g, '')}')" class="rounded-full bg-brand-red text-white px-3 py-1 text-[11px] font-bold">Siap &amp; Panggil</button>` : o.statusPesanan === 'Siap' ? `<button type="button" onclick="App.setOrderStatus('${o.idOrder}', 'Selesai')" class="rounded-full bg-slate-900 text-white px-3 py-1 text-[11px] font-bold">✓ Selesai</button>` : ''}
-                      <button type="button" onclick="App.callQueue('${o.nomorAntrian}', '${o.namaPemesan.replace(/'/g, '')}')" class="rounded-full border border-brand-red text-brand-red px-3 py-1 text-[11px] font-bold hover:bg-red-50">Panggil</button>
-                      <button type="button" onclick="App.printOrder('${o.idOrder}', 'browser')" class="rounded-full border border-slate-200 px-3 py-1 text-[11px] font-semibold hover:bg-slate-50">Struk</button>
-                      <button type="button" onclick="App.sendWaNota('${o.idOrder}')" class="rounded-full border border-green-600 text-green-700 px-3 py-1 text-[11px] font-bold hover:bg-green-50">${o.statusNotaWa === 'Terkirim' ? '✓ WA' : 'WA Nota'}</button>
+                      <button type="button" onclick="App.callQueue('${o.nomorAntrian}', '${o.namaPemesan.replace(/'/g, '')}')" class="rounded-full border border-brand-red bg-white text-brand-red px-3 py-1 text-[11px] font-bold hover:bg-red-50">Panggil</button>
+                      <button type="button" onclick="App.printOrder('${o.idOrder}', 'browser')" class="rounded-full border border-slate-300 bg-white px-3 py-1 text-[11px] font-semibold hover:bg-slate-50">Struk</button>
+                      <button type="button" onclick="App.sendWaNota('${o.idOrder}')" class="rounded-full border border-green-600 bg-white text-green-700 px-3 py-1 text-[11px] font-bold hover:bg-green-50">${o.statusNotaWa === 'Terkirim' ? '✓ WA' : 'WA Nota'}</button>
                     </div>
                   </div>
                 </article>
-              `).join('')}
+              `; }).join('')}
             </section>
           </div>
 
@@ -1274,6 +1292,10 @@ window.App = (function () {
         <input id="man-nama" type="text" value="Pelanggan Kasir" placeholder="Nama / No. Meja" class="rounded-xl border border-slate-200 px-3 py-2 text-xs" />
         <input id="man-wa" type="tel" placeholder="No. WA (opsional)" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono" />
       </div>
+      <div class="grid grid-cols-2 gap-2 mt-2">
+        <label class="border-2 border-sky-200 bg-sky-50/50 rounded-xl p-2 flex items-center gap-1.5 text-xs font-bold text-sky-900 cursor-pointer"><input type="radio" name="man-tipe" value="Makan di Tempat" checked /> 🍽 Makan di Tempat</label>
+        <label class="border-2 border-amber-200 bg-amber-50/50 rounded-xl p-2 flex items-center gap-1.5 text-xs font-bold text-amber-900 cursor-pointer"><input type="radio" name="man-tipe" value="Bungkus" /> 🛍 Bungkus</label>
+      </div>
       <div class="grid grid-cols-3 gap-2 mt-2">
         <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="Cash" checked onchange="App.toggleManualCashBox()" /> Cash</label>
         <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="QRIS" onchange="App.toggleManualCashBox()" /> QRIS</label>
@@ -1294,6 +1316,11 @@ window.App = (function () {
         <input id="man-cash-input" type="number" inputmode="numeric" placeholder="Atau ketik nominal uang diterima..." oninput="App.updateManualCashCalc()" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-mono" />
         <div id="man-kembalian-text" class="text-xs text-slate-500 font-medium">Pilih pecahan atau isi nominal uang diterima</div>
       </div>
+
+      <label class="mt-2.5 flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-3 py-2 text-xs font-semibold text-green-900 cursor-pointer">
+        <input id="man-direct-done" type="checkbox" checked class="rounded text-green-700 focus:ring-green-700" />
+        <span>Langsung Selesai (Ambil langsung — tidak masuk daftar antrian)</span>
+      </label>
 
       <div class="flex items-center justify-between mt-3 pt-3 border-t border-slate-100">
         <div>
@@ -1316,7 +1343,9 @@ window.App = (function () {
     if (items.length === 0) return showToast('Pilih minimal 1 menu.');
     const nama = document.getElementById('man-nama').value.trim() || 'Pelanggan Kasir';
     const wa = document.getElementById('man-wa').value.trim();
+    const tipePesanan = document.querySelector('input[name="man-tipe"]:checked')?.value || 'Makan di Tempat';
     const metode = document.querySelector('input[name="man-metode"]:checked').value;
+    const isCompleted = Boolean(document.getElementById('man-direct-done')?.checked);
 
     state.isSubmittingManual = true;
     const btn = document.getElementById('btn-submit-manual');
@@ -1329,18 +1358,20 @@ window.App = (function () {
           namaPemesan: nama,
           noWa: wa,
           metodeBayar: metode,
+          tipePesanan,
           isPaid: true,
+          isCompleted,
           isManualKasir: true,
           items
         }
       });
       if (!res.success) return showToast(res.message || 'Gagal menyimpan pesanan tambahan.');
       document.getElementById('manual-order-modal').hidden = true;
-      showToast(`Pesanan ${res.data.nomorAntrian} disimpan!`);
+      showToast(isCompleted ? `Penjualan ${res.data.nomorAntrian} tersimpan (Selesai)!` : `Pesanan ${res.data.nomorAntrian} masuk antrian!`);
       await loadDashboard();
       render();
       const saved = state.pesanan.find((p) => p.idOrder === res.data.idOrder);
-      if (saved) window.PrinterHelper.printBrowserThermal(saved, state.toko);
+      if (saved && !isCompleted) window.PrinterHelper.printBrowserThermal(saved, state.toko);
     } finally {
       state.isSubmittingManual = false;
       if (btn) { btn.disabled = false; btn.textContent = 'Simpan Lunas & Cetak'; }

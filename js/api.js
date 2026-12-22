@@ -105,8 +105,9 @@ window.BazaarAPI = (function () {
       const order = {
         idOrder, requestId: d.requestId || '', nomorAntrian: antrian, waktu: new Date().toISOString(),
         namaPemesan: d.namaPemesan, noWa: d.noWa || '-', items: d.items,
-        total, metode: d.metodeBayar || 'QRIS', statusBayar: d.isPaid ? 'Lunas' : 'Menunggu',
-        statusPesanan: 'Diproses', statusNotaWa: 'Belum', catatan: d.catatan || '', sig: 'DEMO-SIG'
+        total, metode: d.metodeBayar || 'QRIS', tipePesanan: d.tipePesanan === 'Bungkus' ? 'Bungkus' : 'Makan di Tempat',
+        statusBayar: d.isPaid ? 'Lunas' : 'Menunggu',
+        statusPesanan: d.isCompleted ? 'Selesai' : 'Diproses', statusNotaWa: 'Belum', catatan: d.catatan || '', sig: 'DEMO-SIG'
       };
       db.pesanan.unshift(order);
       const cust = db.pelanggan.find((c) => c.noWa === d.noWa);

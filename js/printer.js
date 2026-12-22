@@ -20,11 +20,13 @@ window.PrinterHelper = (function () {
       .map((it) => `${it.nama}\n  ${it.qty} x ${fmtRp(it.harga)} = ${fmtRp(itemSubtotal(it))}`)
       .join('\n');
 
+    const tipeLabel = order.tipePesanan === 'Bungkus' ? '*** BUNGKUS / TAKE AWAY ***' : '*** MAKAN DI TEMPAT ***';
     return [
       (toko.nama || 'BAZAAR PRO').toUpperCase(),
       toko.alamat || '',
       line,
       'ANTRIAN : ' + order.nomorAntrian,
+      tipeLabel,
       'Nota    : ' + order.idOrder,
       'Pemesan : ' + order.namaPemesan,
       'Waktu   : ' + new Date(order.waktu).toLocaleString('id-ID'),
@@ -58,6 +60,7 @@ window.PrinterHelper = (function () {
       <div class="tp-center tp-sm">${toko.alamat || ''}</div>
       <div class="tp-dash"></div>
       <div class="tp-center tp-bold tp-xl">ANTRIAN: ${order.nomorAntrian}</div>
+      <div class="tp-center tp-box">${order.tipePesanan === 'Bungkus' ? 'BUNGKUS / TAKE AWAY' : 'MAKAN DI TEMPAT'}</div>
       <div class="tp-dash"></div>
       <div class="tp-lr"><span>Nota</span><span>${order.idOrder}</span></div>
       <div class="tp-lr"><span>Waktu</span><span>${new Date(order.waktu).toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${new Date(order.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span></div>
