@@ -96,6 +96,7 @@ window.App = (function () {
 
   // ---------------- INIT & PARALLAX ----------------
   async function init() {
+    if ('speechSynthesis' in window) { try { window.speechSynthesis.getVoices(); } catch (e) {} }
     if (!window.BazaarAPI.isConfigured()) {
       document.getElementById('demo-banner').classList.remove('hidden');
     }
@@ -1054,7 +1055,7 @@ window.App = (function () {
               <span class="font-headline text-4xl font-bold tabular-nums">${o.nomorAntrian}</span>
               <div class="text-right">
                 <span class="block font-headline text-2xl font-bold uppercase">${siap ? 'SIAP DIAMBIL' : 'SEDANG DISIAPKAN'}</span>
-                <span class="text-xs opacity-90">${siap ? 'Silakan ke kasir Booth C-02' : 'Estimasi 3 menit lagi'}</span>
+                <span class="text-xs opacity-90">${siap ? 'Silakan menuju ke kasir' : 'Estimasi 3 menit lagi'}</span>
               </div>
             </div>
 
@@ -1659,15 +1660,71 @@ window.App = (function () {
     callQueue(antrian, nama);
   }
 
+  function playQueueChime_() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const playTone = (freq, start, dur) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.22, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + dur);
+      };
+      playTone(659.25, now, 0.24); // Ding (E5)
+      playTone(523.25, now + 0.16, 0.34); // Dong (C5)
+      setTimeout(() => { try { ctx.close(); } catch (e) {} }, 700);
+    } catch (e) {}
+  }
+
+  function formatAntrianSpeech_(antrian) {
+    const m = String(antrian || '').match(/^([A-Za-z]+)-?0*(\d+)$/);
+    if (m) return `${m[1].toUpperCase()}, ${Number(m[2])}`;
+    return String(antrian || '').replace('-', ' ');
+  }
+
+  function pickIndoFemaleVoice_() {
+    const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+    if (!voices || voices.length === 0) return null;
+    const indo = voices.filter((v) => /id[-_]?id|^id$/i.test(v.lang) || /indones/i.test(v.name));
+    const femaleHint = /(gadis|damayanti|google bahasa indonesia|female|wanita|perempuan|siti|maya|ayu|sari|nadia)/i;
+    const maleHint = /(ardi|male|pria|laki)/i;
+    return (
+      indo.find((v) => femaleHint.test(v.name)) ||
+      indo.find((v) => !maleHint.test(v.name)) ||
+      indo[0] ||
+      null
+    );
+  }
+
   function callQueue(antrian, nama) {
     const found = state.pesanan.find((p) => p.nomorAntrian === antrian);
     if (found) state.activeQueueCall = found;
+    playQueueChime_();
+
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(`Nomor antrian ${antrian.replace('-', ' ')}, atas nama ${nama}, silakan menuju kasir Booth C 02.`);
+      const spokenQueue = formatAntrianSpeech_(antrian);
+      const cleanName = String(nama || 'Pelanggan').trim() || 'Pelanggan';
+      const text = `Halo! Nomor antrean ${spokenQueue}, atas nama ${cleanName}. Pesanan Anda sudah siap, silakan menuju ke kasir. Terima kasih!`;
+      const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'id-ID';
-      utter.rate = 0.95;
-      window.speechSynthesis.speak(utter);
+      utter.rate = 1.02;
+      utter.pitch = 1.12;
+      utter.volume = 1.0;
+      const v = pickIndoFemaleVoice_();
+      if (v) utter.voice = v;
+      setTimeout(() => {
+        try { window.speechSynthesis.speak(utter); } catch (e) {}
+      }, 280);
     }
     showToast('Memanggil antrian ' + antrian);
     render();
