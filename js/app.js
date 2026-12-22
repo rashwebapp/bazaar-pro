@@ -113,8 +113,17 @@ window.App = (function () {
       return;
     }
 
-    await loadMenu();
-    render();
+    // SWR: Muat menu dari localStorage dulu (0ms instan) lalu segarkan di latar belakang
+    const cachedMenu = localStorage.getItem('bp_menu_cache_v1');
+    if (cachedMenu) {
+      try {
+        const parsed = JSON.parse(cachedMenu);
+        state.produk = parsed.produk || [];
+        state.toko = parsed.toko || state.toko;
+        render();
+      } catch (e) {}
+    }
+    loadMenu().then(() => render());
   }
 
   async function loadMenu() {
@@ -123,9 +132,10 @@ window.App = (function () {
       if (res.success && res.data) {
         state.produk = res.data.produk || [];
         state.toko = res.data.toko || state.toko;
+        localStorage.setItem('bp_menu_cache_v1', JSON.stringify(res.data));
       }
     } catch (e) {
-      showToast('Gagal memuat menu: ' + e.message);
+      if (state.produk.length === 0) showToast('Gagal memuat menu: ' + e.message);
     }
   }
 
@@ -193,7 +203,6 @@ window.App = (function () {
       if (state.activeOrder) {
         await renderNotaDigital(state.activeOrder.idOrder, state.activeOrder.sig || '');
       } else {
-        // Tampilkan contoh nota terbaru jika ada di demo/pesanan atau pesan info
         await renderNotaDigital('ORD-014', 'DEMO-014');
       }
       return;
@@ -210,15 +219,23 @@ window.App = (function () {
       return;
     }
     state.view = view;
-    if (staffOnly.includes(view)) {
-      await loadDashboard();
-      if (view === 'pelanggan') {
-        const cRes = await window.BazaarAPI.post('getCustomers', { token: state.token });
-        if (cRes.success) state.pelanggan = cRes.data || [];
-      }
-    }
+    // Render instan dari memori (0ms), lalu sinkronisasi di latar belakang
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (staffOnly.includes(view)) {
+      loadDashboard().then(() => {
+        if (state.view === view) render();
+      });
+      if (view === 'pelanggan') {
+        window.BazaarAPI.post('getCustomers', { token: state.token }).then((cRes) => {
+          if (cRes.success) {
+            state.pelanggan = cRes.data || [];
+            if (state.view === 'pelanggan') render();
+          }
+        });
+      }
+    }
   }
 
   function render() {
@@ -1211,18 +1228,30 @@ window.App = (function () {
   function setKasirTab(t) { state.kasirTab = t; render(); }
 
   async function confirmPay(idOrder) {
-    const appUrl = window.location.origin + window.location.pathname;
-    const res = await window.BazaarAPI.post('confirmPayment', { token: state.token, idOrder, appUrl });
-    showToast(res.message || 'Dikonfirmasi Lunas.');
-    await loadDashboard();
+    // Optimistic UI: langsung update layar 0ms
+    const target = state.pesanan.find((p) => p.idOrder === idOrder);
+    if (target) target.statusBayar = 'Lunas';
     render();
+    showToast('Pembayaran Lunas!');
+
+    const appUrl = window.location.origin + window.location.pathname;
+    window.BazaarAPI.post('confirmPayment', { token: state.token, idOrder, appUrl })
+      .then((res) => {
+        if (!res.success) { showToast(res.message || 'Gagal sinkron lunas.'); loadDashboard().then(render); }
+      });
   }
 
   async function setOrderStatus(idOrder, statusPesanan) {
-    const res = await window.BazaarAPI.post('updateOrderStatus', { token: state.token, idOrder, statusPesanan });
-    showToast(res.message || 'Status diperbarui.');
-    await loadDashboard();
+    // Optimistic UI: langsung update layar 0ms
+    const target = state.pesanan.find((p) => p.idOrder === idOrder);
+    if (target) target.statusPesanan = statusPesanan;
     render();
+    showToast('Status: ' + statusPesanan);
+
+    window.BazaarAPI.post('updateOrderStatus', { token: state.token, idOrder, statusPesanan })
+      .then((res) => {
+        if (!res.success) { showToast(res.message || 'Gagal update status.'); loadDashboard().then(render); }
+      });
   }
 
   async function siapDanPanggil(idOrder, antrian, nama) {
@@ -1444,9 +1473,13 @@ window.App = (function () {
   }
 
   async function toggleStock(idProduk, statusStok) {
-    await window.BazaarAPI.post('toggleProductStock', { token: state.token, idProduk, statusStok });
-    await loadMenu();
+    // Optimistic UI 0ms
+    const p = state.produk.find((x) => x.id === idProduk);
+    if (p) p.stok = statusStok;
     render();
+    showToast('Stok diubah ke ' + statusStok);
+    window.BazaarAPI.post('toggleProductStock', { token: state.token, idProduk, statusStok })
+      .then(() => loadMenu());
   }
 
   async function deleteProduct(idProduk) {
