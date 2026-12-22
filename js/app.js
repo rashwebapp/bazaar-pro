@@ -1189,8 +1189,16 @@ window.App = (function () {
 
   function openManualOrderModal() {
     state.manualCart = {};
+    state.manualCashReceived = 0;
     renderManualOrderModalBody();
     document.getElementById('manual-order-modal').hidden = false;
+  }
+
+  function getManualTotal() {
+    return state.produk.reduce((s, p) => {
+      const q = state.manualCart[p.id] || 0;
+      return s + (q > 0 ? calcLineTotal({ id: p.id, nama: p.nama, harga: p.harga, qty: q }) : 0);
+    }, 0);
   }
 
   function stepManualQty(id, delta) {
@@ -1198,18 +1206,56 @@ window.App = (function () {
     const next = Math.max(0, cur + delta);
     if (next === 0) delete state.manualCart[id];
     else state.manualCart[id] = next;
-    renderManualOrderModalBody();
+
+    // Update hanya angka qty & total di tempat agar posisi scroll TIDAK melompat ke atas
+    const qtyEl = document.getElementById('man-qty-' + id);
+    if (qtyEl) qtyEl.textContent = next;
+    const totEl = document.getElementById('man-total-display');
+    if (totEl) totEl.textContent = fmtRp(getManualTotal());
+    updateManualCashCalc();
+  }
+
+  function setManualCashPreset(amount) {
+    const total = getManualTotal();
+    const val = amount === 'pas' ? total : Number(amount) || 0;
+    state.manualCashReceived = val;
+    const inp = document.getElementById('man-cash-input');
+    if (inp) inp.value = val > 0 ? val : '';
+    updateManualCashCalc();
+  }
+
+  function toggleManualCashBox() {
+    const metode = document.querySelector('input[name="man-metode"]:checked')?.value;
+    const box = document.getElementById('man-cash-box');
+    if (box) box.hidden = metode !== 'Cash';
+    updateManualCashCalc();
+  }
+
+  function updateManualCashCalc() {
+    const total = getManualTotal();
+    const inp = document.getElementById('man-cash-input');
+    const paid = inp ? (Number(inp.value) || 0) : (state.manualCashReceived || 0);
+    state.manualCashReceived = paid;
+    const out = document.getElementById('man-kembalian-text');
+    if (!out) return;
+    if (paid <= 0) {
+      out.textContent = 'Pilih pecahan atau isi nominal uang diterima';
+      out.className = 'text-xs text-slate-500 font-medium';
+    } else if (paid >= total) {
+      out.textContent = 'Kembalian: ' + fmtRp(paid - total);
+      out.className = 'text-sm font-bold text-green-700 font-mono';
+    } else {
+      out.textContent = 'Kurang: ' + fmtRp(total - paid);
+      out.className = 'text-sm font-bold text-brand-red font-mono';
+    }
   }
 
   function renderManualOrderModalBody() {
     const body = document.getElementById('manual-order-body');
     if (!body) return;
-    const total = state.produk.reduce((s, p) => {
-      const q = state.manualCart[p.id] || 0;
-      return s + (q > 0 ? calcLineTotal({ id: p.id, nama: p.nama, harga: p.harga, qty: q }) : 0);
-    }, 0);
+    const total = getManualTotal();
     body.innerHTML = `
-      <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl px-3">
+      <div id="manual-menu-list" class="max-h-52 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl px-3">
         ${state.produk.filter((p) => p.stok !== 'Habis').map((p) => `
           <div class="py-2 flex items-center justify-between gap-2 text-xs">
             <div>
@@ -1217,9 +1263,9 @@ window.App = (function () {
               <div class="font-mono text-brand-red">${fmtRp(p.harga)}</div>
             </div>
             <div class="flex items-center gap-2">
-              <button type="button" onclick="App.stepManualQty('${p.id}', -1)" class="w-7 h-7 rounded-full border border-slate-200 font-bold">-</button>
-              <span class="font-mono font-bold w-5 text-center">${state.manualCart[p.id] || 0}</span>
-              <button type="button" onclick="App.stepManualQty('${p.id}', 1)" class="w-7 h-7 rounded-full bg-brand-red text-white font-bold">+</button>
+              <button type="button" onclick="App.stepManualQty('${p.id}', -1)" class="w-7 h-7 rounded-full border border-slate-200 font-bold hover:bg-slate-50">-</button>
+              <span id="man-qty-${p.id}" class="font-mono font-bold w-5 text-center">${state.manualCart[p.id] || 0}</span>
+              <button type="button" onclick="App.stepManualQty('${p.id}', 1)" class="w-7 h-7 rounded-full bg-brand-red text-white font-bold hover:bg-light-primary">+</button>
             </div>
           </div>
         `).join('')}
@@ -1229,14 +1275,30 @@ window.App = (function () {
         <input id="man-wa" type="tel" placeholder="No. WA (opsional)" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono" />
       </div>
       <div class="grid grid-cols-3 gap-2 mt-2">
-        <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="Cash" checked /> Cash</label>
-        <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="QRIS" /> QRIS</label>
-        <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="Transfer" /> Transfer</label>
+        <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="Cash" checked onchange="App.toggleManualCashBox()" /> Cash</label>
+        <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="QRIS" onchange="App.toggleManualCashBox()" /> QRIS</label>
+        <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="man-metode" value="Transfer" onchange="App.toggleManualCashBox()" /> Transfer</label>
       </div>
+
+      <!-- Kalkulator Cash & Pecahan Cepat -->
+      <div id="man-cash-box" class="mt-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold text-slate-700 uppercase">Uang Diterima (Cash)</span>
+          <div class="flex flex-wrap gap-1">
+            <button type="button" onclick="App.setManualCashPreset('pas')" class="px-2.5 py-1 rounded-full bg-white border border-slate-300 text-[11px] font-bold hover:border-brand-red">Uang Pas</button>
+            <button type="button" onclick="App.setManualCashPreset(20000)" class="px-2.5 py-1 rounded-full bg-white border border-slate-300 text-[11px] font-bold hover:border-brand-red">20rb</button>
+            <button type="button" onclick="App.setManualCashPreset(50000)" class="px-2.5 py-1 rounded-full bg-white border border-slate-300 text-[11px] font-bold hover:border-brand-red">50rb</button>
+            <button type="button" onclick="App.setManualCashPreset(100000)" class="px-2.5 py-1 rounded-full bg-white border border-slate-300 text-[11px] font-bold hover:border-brand-red">100rb</button>
+          </div>
+        </div>
+        <input id="man-cash-input" type="number" inputmode="numeric" placeholder="Atau ketik nominal uang diterima..." oninput="App.updateManualCashCalc()" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-mono" />
+        <div id="man-kembalian-text" class="text-xs text-slate-500 font-medium">Pilih pecahan atau isi nominal uang diterima</div>
+      </div>
+
       <div class="flex items-center justify-between mt-3 pt-3 border-t border-slate-100">
         <div>
           <span class="text-[11px] text-slate-500 block">Total Tambahan</span>
-          <span class="font-headline text-2xl font-bold text-brand-red">${fmtRp(total)}</span>
+          <span id="man-total-display" class="font-headline text-2xl font-bold text-brand-red">${fmtRp(total)}</span>
         </div>
         <button id="btn-submit-manual" type="button" onclick="App.submitManualOrder()" class="rounded-full bg-brand-red text-white px-5 py-2.5 text-xs font-bold hover:bg-light-primary transition shadow-md">
           Simpan Lunas &amp; Cetak
@@ -2054,7 +2116,7 @@ window.App = (function () {
     navigate, render, logout, showToast, openPinModal, closePinModal, submitPin,
     setCategory, setSearchMenu, setDrinkPref, openItemModal, setModalVarian, stepModalQty, confirmModalAdd, addToCart,
     openCheckoutModal, closeCheckoutModal, downloadQrisImage, submitOrder, refreshNota,
-    setKasirTab, toggleAutoPrint, openManualOrderModal, stepManualQty, submitManualOrder, confirmPay, setOrderStatus, siapDanPanggil, callQueue, printOrder, sendWaNota,
+    setKasirTab, toggleAutoPrint, openManualOrderModal, stepManualQty, setManualCashPreset, toggleManualCashBox, updateManualCashCalc, submitManualOrder, confirmPay, setOrderStatus, siapDanPanggil, callQueue, printOrder, sendWaNota,
     saveProduct, openNewProductForm, editProduct, setProdukTab, setProdukSearch, toggleStock, deleteProduct, exportCustomersCsv,
     quickAskAI, sendAskAI, setLaporanPeriod, exportDailyCsv, saveSettings, saveSecrets,
     refreshOrderQr, copyBuyerLink, printOrderQrPoster
