@@ -506,9 +506,9 @@ window.App = (function () {
               const pref = state.drinkPrefs[p.id] || 'Panas';
               const activePrice = hasVar && pref === 'Dingin' ? p.hargaDingin : p.harga;
               const imgSrc = p.foto || `./images/order/image_${(idx % 6) + 1}.png`;
-              const inCartQty = state.cart
-                .filter((c) => c.id === p.id)
-                .reduce((s, c) => s + c.qty, 0);
+              const activeVarian = hasVar ? pref : '';
+              const activeVarCart = state.cart.find((c) => c.id === p.id && (c.varian || '') === activeVarian);
+              const inCartQty = activeVarCart ? activeVarCart.qty : 0;
 
               return `
                 <article onclick="App.openItemModal('${p.id}')" class="menu-card flex flex-col justify-between overflow-hidden cursor-pointer ${habis ? 'opacity-55' : ''}">
@@ -528,14 +528,26 @@ window.App = (function () {
                         </div>
                       ` : ''}
                     </div>
-                    <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-100 gap-1">
                       <span class="font-mono-num font-bold text-xs md:text-sm text-brand-red">${fmtRp(activePrice)}</span>
-                      ${habis ? '' : `
-                        <button type="button" onclick="event.stopPropagation(); App.addToCart('${p.id}')"
+                      ${habis ? '' : (inCartQty > 0 ? `
+                        <div class="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-1 py-0.5 shadow-xs" onclick="event.stopPropagation()">
+                          <button type="button" onclick="App.stepCartQty('${p.id}', -1)" aria-label="Kurangi ${p.nama}"
+                            class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-white text-brand-red border border-red-200 hover:bg-red-100 active:scale-90 transition-all">
+                            <span class="material-symbols-outlined text-[14px]">remove</span>
+                          </button>
+                          <span class="font-mono text-[11px] font-bold text-slate-900 min-w-[16px] text-center tabular-nums">${inCartQty}</span>
+                          <button type="button" onclick="App.stepCartQty('${p.id}', 1)" aria-label="Tambah ${p.nama}"
+                            class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-red text-white hover:bg-light-primary active:scale-90 transition-all">
+                            <span class="material-symbols-outlined text-[14px]">add</span>
+                          </button>
+                        </div>
+                      ` : `
+                        <button type="button" onclick="event.stopPropagation(); App.addToCart('${p.id}')" aria-label="Tambah ${p.nama}"
                           class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-brand-red text-white hover:bg-light-primary active:scale-90 transition-all shadow-sm">
-                          ${inCartQty > 0 ? `<span class="font-mono text-[11px] font-bold">${inCartQty}</span>` : `<span class="material-symbols-outlined text-[16px]">add</span>`}
+                          <span class="material-symbols-outlined text-[16px]">add</span>
                         </button>
-                      `}
+                      `)}
                     </div>
                   </div>
                 </article>
@@ -726,23 +738,74 @@ window.App = (function () {
     render();
   }
 
+  function stepCartQty(id, delta, varianOverride = null) {
+    const prod = state.produk.find((p) => p.id === id);
+    if (!prod) return;
+    const hasVar = Number(prod.hargaDingin) > 0;
+    const varian = hasVar ? (varianOverride || state.drinkPrefs[id] || 'Panas') : '';
+    const idx = state.cart.findIndex((c) => c.id === id && (c.varian || '') === varian);
+    if (idx === -1) {
+      if (delta > 0) addToCart(id, delta, varian);
+      return;
+    }
+    state.cart[idx].qty += delta;
+    if (state.cart[idx].qty <= 0) state.cart.splice(idx, 1);
+    localStorage.setItem('bp_cart', JSON.stringify(state.cart));
+    render();
+  }
+
+  function renderCheckoutItemsHtml() {
+    const total = state.cart.reduce((s, c) => s + calcLineTotal(c), 0);
+    return {
+      itemsHtml: state.cart.map((c, i) => `
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <div class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-1 py-0.5 shrink-0">
+              <button type="button" onclick="App.stepCheckoutItem(${i}, -1)" class="w-5 h-5 rounded-full bg-white text-slate-700 border border-slate-200 flex items-center justify-center font-bold hover:bg-red-50 hover:text-brand-red">−</button>
+              <span class="font-mono font-bold min-w-[16px] text-center tabular-nums">${c.qty}</span>
+              <button type="button" onclick="App.stepCheckoutItem(${i}, 1)" class="w-5 h-5 rounded-full bg-brand-red text-white flex items-center justify-center font-bold hover:bg-light-primary">+</button>
+            </div>
+            <span class="truncate font-medium text-slate-800">${c.nama}</span>
+          </div>
+          <span class="font-mono-num font-semibold shrink-0">${fmtRp(calcLineTotal(c))}</span>
+        </div>
+      `).join(''),
+      total
+    };
+  }
+
+  function stepCheckoutItem(index, delta) {
+    if (!state.cart[index]) return;
+    state.cart[index].qty += delta;
+    if (state.cart[index].qty <= 0) state.cart.splice(index, 1);
+    localStorage.setItem('bp_cart', JSON.stringify(state.cart));
+    render();
+    if (state.cart.length === 0) {
+      closeCheckoutModal();
+      showToast('Keranjang dikosongkan.');
+      return;
+    }
+    const itemsEl = document.getElementById('checkout-items-list');
+    const totalEl = document.getElementById('checkout-total-val');
+    if (itemsEl && totalEl) {
+      const { itemsHtml, total } = renderCheckoutItemsHtml();
+      itemsEl.innerHTML = itemsHtml;
+      totalEl.textContent = fmtRp(total);
+    }
+  }
+
   function openCheckoutModal() {
     state.checkoutReqId = 'REQ-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
     state.isSubmittingOrder = false;
-    const total = state.cart.reduce((s, c) => s + calcLineTotal(c), 0);
+    const { itemsHtml, total } = renderCheckoutItemsHtml();
     const body = document.getElementById('checkout-body');
     body.innerHTML = `
-      <div class="flex flex-col gap-1.5 border-b border-dashed border-slate-200 pb-3">
-        ${state.cart.map((c) => `
-          <div class="flex items-center justify-between text-xs">
-            <span>${c.qty}x ${c.nama}</span>
-            <span class="font-mono-num font-semibold">${fmtRp(calcLineTotal(c))}</span>
-          </div>
-        `).join('')}
+      <div id="checkout-items-list" class="flex flex-col gap-2 border-b border-dashed border-slate-200 pb-3">
+        ${itemsHtml}
       </div>
       <div class="flex items-center justify-between py-2">
         <span class="font-bold text-sm">Total Bayar</span>
-        <span class="font-headline text-2xl font-bold text-brand-red">${fmtRp(total)}</span>
+        <span id="checkout-total-val" class="font-headline text-2xl font-bold text-brand-red">${fmtRp(total)}</span>
       </div>
       <div class="flex flex-col gap-3">
         <label class="flex flex-col gap-1">
@@ -2205,8 +2268,8 @@ window.App = (function () {
 
   return {
     navigate, render, logout, showToast, openPinModal, closePinModal, submitPin,
-    setCategory, setSearchMenu, setDrinkPref, openItemModal, setModalVarian, stepModalQty, confirmModalAdd, addToCart,
-    openCheckoutModal, closeCheckoutModal, downloadQrisImage, submitOrder, refreshNota,
+    setCategory, setSearchMenu, setDrinkPref, openItemModal, setModalVarian, stepModalQty, confirmModalAdd, addToCart, stepCartQty,
+    openCheckoutModal, closeCheckoutModal, stepCheckoutItem, downloadQrisImage, submitOrder, refreshNota,
     setKasirTab, toggleAutoPrint, openManualOrderModal, stepManualQty, setManualCashPreset, toggleManualCashBox, updateManualCashCalc, submitManualOrder, confirmPay, setOrderStatus, siapDanPanggil, callQueue, printOrder, sendWaNota,
     saveProduct, openNewProductForm, editProduct, setProdukTab, setProdukSearch, toggleStock, deleteProduct, exportCustomersCsv,
     quickAskAI, sendAskAI, setLaporanPeriod, exportDailyCsv, saveSettings, saveSecrets, resetDemoDatabase,
