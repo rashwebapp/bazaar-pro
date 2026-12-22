@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bazaar-pro-v4';
+const CACHE_NAME = 'bazaar-pro-v7';
 const ASSETS = [
   './',
   './index.html',

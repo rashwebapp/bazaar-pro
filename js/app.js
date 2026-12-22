@@ -263,7 +263,32 @@ window.App = (function () {
     }
   }
 
+  function isBuyerOnly() {
+    const p = new URLSearchParams(window.location.search);
+    return p.get('mode') === 'buyer' || Boolean(p.get('nota'));
+  }
+
+  function goBuyerMenu() {
+    const p = new URLSearchParams(window.location.search);
+    const next = new URLSearchParams({ mode: 'buyer' });
+    if (p.get('api')) next.set('api', p.get('api'));
+    if (p.get('meja')) next.set('meja', p.get('meja'));
+    try {
+      window.history.replaceState({}, '', window.location.pathname + '?' + next.toString());
+    } catch (e) {}
+    state.view = 'order';
+    render();
+    if (state.produk.length === 0) {
+      loadMenu().then(() => render());
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   async function navigate(view) {
+    if (isBuyerOnly() && !['order', 'nota'].includes(view)) {
+      showToast('Mode Pelanggan: hanya dapat mengakses Self-Order & Nota Digital.');
+      return;
+    }
     checkMidnightLogout();
     if (view === 'nota') {
       if (state.activeOrder) {
@@ -318,7 +343,7 @@ window.App = (function () {
 
   // ---------------- UNIFIED 1-HUB HEADER (MENGHUBUNGKAN SEMUA 7 HALAMAN) ----------------
   function renderHubHeader() {
-    const buyerMode = new URLSearchParams(window.location.search).get('mode') === 'buyer';
+    const buyerMode = isBuyerOnly();
     const pages = [
       { id: 'order', icon: 'storefront', label: 'Self-Order' },
       { id: 'nota', icon: 'receipt', label: 'Nota Digital' },
@@ -333,7 +358,7 @@ window.App = (function () {
       <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
         <div class="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <!-- Brand -->
-          <div class="flex items-center gap-2.5 cursor-pointer" onclick="App.navigate('order')">
+          <div class="flex items-center gap-2.5 cursor-pointer" onclick="${buyerMode ? 'App.goBuyerMenu()' : "App.navigate('order')"}">
             <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-red to-light-primary text-white flex items-center justify-center shadow-sm">
               <span class="material-symbols-outlined text-[20px]">storefront</span>
             </div>
@@ -343,8 +368,23 @@ window.App = (function () {
             </div>
           </div>
 
-          <!-- 1 Hub Switcher (Terhubung ke Semua Halaman) -->
-          ${buyerMode ? '' : `
+          <!-- 1 Hub Switcher (Khusus Mode Pelanggan hanya Self-Order & Nota Digital) -->
+          ${buyerMode ? `
+            <nav aria-label="Navigasi Pelanggan" class="flex items-center gap-1.5">
+              <button type="button" onclick="App.goBuyerMenu()"
+                class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 ${state.view === 'order' ? 'bg-brand-red text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-red-50 hover:text-brand-red'}">
+                <span class="material-symbols-outlined text-[16px]">storefront</span>
+                <span>Self-Order</span>
+              </button>
+              ${state.activeOrder ? `
+                <button type="button" onclick="App.navigate('nota')"
+                  class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 ${state.view === 'nota' ? 'bg-brand-red text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-red-50 hover:text-brand-red'}">
+                  <span class="material-symbols-outlined text-[16px]">receipt</span>
+                  <span>Nota Digital</span>
+                </button>
+              ` : ''}
+            </nav>
+          ` : `
             <nav aria-label="Hub Navigasi Bazaar Pro" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 max-w-full">
               ${pages.map((p) => {
                 const active = state.view === p.id;
@@ -365,8 +405,8 @@ window.App = (function () {
             </nav>
           `}
 
-          <!-- Role / Auth Pill (disembunyikan di mode buyer) -->
-          ${buyerMode ? `<span class="rounded-full bg-red-50 text-brand-red px-3 py-1 text-[11px] font-bold uppercase">Self-Order</span>` : `
+          <!-- Role / Auth Pill (disembunyikan penuh di mode pelanggan / nota) -->
+          ${buyerMode ? '' : `
           <div class="flex items-center gap-2">
             ${state.token ? `
               <span class="hidden sm:inline-flex items-center gap-1 rounded-full bg-green-50 text-green-700 border border-green-200 px-3 py-1 text-[11px] font-bold uppercase">
@@ -963,20 +1003,21 @@ window.App = (function () {
   async function renderNotaDigital(idOrder, sig) {
     state.view = 'nota';
     const root = document.getElementById('app-root');
-    const isStaff = Boolean(state.token);
+    const buyerLocked = isBuyerOnly();
+    const isStaffHub = !buyerLocked && Boolean(state.token);
     const notaHeader = (storeName = state.toko.nama || 'BAZAAR PRO') => `
       <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-3">
         <div class="max-w-md mx-auto flex items-center justify-between gap-2">
-          ${isStaff ? `
+          ${isStaffHub ? `
             <button type="button" onclick="App.navigate('kasir')" class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
               <span class="material-symbols-outlined text-[16px]">arrow_back</span>
-              <span>Hub</span>
+              <span>Kasir</span>
             </button>
           ` : `
-            <a href="./index.html?mode=buyer" class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+            <button type="button" onclick="App.goBuyerMenu()" class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
               <span class="material-symbols-outlined text-[16px]">storefront</span>
               <span>Menu</span>
-            </a>
+            </button>
           `}
           <span class="font-headline text-lg font-bold text-slate-900 uppercase tracking-tight">STATUS PESANAN</span>
           <span class="rounded-full bg-red-50 text-brand-red px-3 py-1 font-label text-[10px] font-bold uppercase">${storeName}</span>
@@ -1046,7 +1087,10 @@ window.App = (function () {
                 <span class="block font-label text-[10px] text-slate-500 uppercase">PEMESAN</span>
                 <span class="font-bold text-sm text-slate-900">${o.namaPemesan}</span>
               </div>
-              <span class="font-mono text-xs text-slate-600">${o.noWa}</span>
+              <div class="text-right">
+                <span class="inline-block rounded-full px-2.5 py-0.5 font-label text-[10px] uppercase font-bold ${o.tipePesanan === 'Bungkus' ? 'bg-amber-500 text-white' : 'bg-sky-600 text-white'}">${o.tipePesanan === 'Bungkus' ? '🛍 Bungkus' : '🍽 Makan di Tempat'}</span>
+                <span class="block font-mono text-[11px] text-slate-600 mt-0.5">${o.noWa}</span>
+              </div>
             </div>
 
             <div class="flex flex-col gap-2.5 border-b border-dashed border-slate-200 pb-4">
@@ -1088,7 +1132,8 @@ window.App = (function () {
         </main>
       </div>
     `;
-    window.QRISHelper.renderQR(document.getElementById('nota-qr-box'), window.location.href, 112);
+    window.QRISHelper.renderQR(document.getElementById('nota-qr-box'), window.PrinterHelper.getNotaLink(o), 112);
+    renderDemoFooter();
   }
 
   function refreshNota(idOrder, sig) {
@@ -1315,6 +1360,7 @@ window.App = (function () {
   function openManualOrderModal() {
     state.manualCart = {};
     state.manualCashReceived = 0;
+    state.manualDraft = null;
     renderManualOrderModalBody();
     document.getElementById('manual-order-modal').hidden = false;
   }
@@ -1352,7 +1398,13 @@ window.App = (function () {
   function toggleManualCashBox() {
     const metode = document.querySelector('input[name="man-metode"]:checked')?.value;
     const box = document.getElementById('man-cash-box');
+    const qrisInfo = document.getElementById('man-qris-info');
+    const tfInfo = document.getElementById('man-transfer-info');
+    const btn = document.getElementById('btn-submit-manual');
     if (box) box.hidden = metode !== 'Cash';
+    if (qrisInfo) qrisInfo.hidden = metode !== 'QRIS';
+    if (tfInfo) tfInfo.hidden = metode !== 'Transfer';
+    if (btn) btn.textContent = metode === 'QRIS' ? 'Tampilkan QRIS Dinamis' : 'Simpan Lunas & Cetak';
     updateManualCashCalc();
   }
 
@@ -1424,6 +1476,14 @@ window.App = (function () {
         <div id="man-kembalian-text" class="text-xs text-slate-500 font-medium">Pilih pecahan atau isi nominal uang diterima</div>
       </div>
 
+      <div id="man-qris-info" hidden class="mt-2.5 bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-brand-red font-medium">
+        Barcode <strong>QRIS Dinamis</strong> sesuai nominal total akan langsung ditampilkan di layar agar pelanggan bisa scan di kasir.
+      </div>
+
+      <div id="man-transfer-info" hidden class="mt-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700">
+        Transfer ke: <strong class="font-mono text-slate-900">${state.settings?.Info_Rekening || state.toko?.rekening || 'Hubungi Kasir'}</strong>
+      </div>
+
       <label class="mt-2.5 flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-3 py-2 text-xs font-semibold text-green-900 cursor-pointer">
         <input id="man-direct-done" type="checkbox" checked class="rounded text-green-700 focus:ring-green-700" />
         <span>Langsung Selesai (Ambil langsung — tidak masuk daftar antrian)</span>
@@ -1441,6 +1501,109 @@ window.App = (function () {
     `;
   }
 
+  function backToManualForm() {
+    const d = state.manualDraft || {};
+    renderManualOrderModalBody();
+    if (d.nama && document.getElementById('man-nama')) document.getElementById('man-nama').value = d.nama;
+    if (d.wa && document.getElementById('man-wa')) document.getElementById('man-wa').value = d.wa;
+    if (d.tipePesanan) {
+      const r = document.querySelector(`input[name="man-tipe"][value="${d.tipePesanan}"]`);
+      if (r) r.checked = true;
+    }
+    const q = document.querySelector('input[name="man-metode"][value="QRIS"]');
+    if (q) q.checked = true;
+    if (document.getElementById('man-direct-done')) document.getElementById('man-direct-done').checked = Boolean(d.isCompleted);
+    toggleManualCashBox();
+  }
+
+  function showManualQrisStep(draft) {
+    state.manualDraft = draft;
+    const qrisRaw = state.settings?.String_QRIS_Statis || state.toko?.qrisStatis || '';
+    const rekening = state.settings?.Info_Rekening || state.toko?.rekening || 'Hubungi Kasir';
+    const dynQris = window.QRISHelper.toDynamic(qrisRaw, draft.total);
+    const body = document.getElementById('manual-order-body');
+    if (!body) return;
+
+    body.innerHTML = `
+      <div class="text-center space-y-3 py-1">
+        <span class="inline-block px-3 py-0.5 rounded-full bg-red-50 text-brand-red font-label text-[10px] uppercase font-bold">PEMBAYARAN QRIS DINAMIS</span>
+        <div>
+          <div class="text-xs text-slate-600">${draft.nama} • <strong>${draft.tipePesanan}</strong></div>
+          <div class="font-headline text-3xl font-bold text-brand-red tabular-nums mt-0.5">${fmtRp(draft.total)}</div>
+        </div>
+        ${qrisRaw ? `
+          <div class="inline-block border border-slate-200 bg-slate-50 p-3.5 rounded-2xl w-full max-w-[260px]">
+            <div class="font-label text-[11px] text-brand-red uppercase font-bold mb-2">SCAN BARCODE QRIS DI KASIR</div>
+            <div id="man-qris-box" class="bg-white p-2.5 rounded-xl flex justify-center min-h-[205px] items-center"></div>
+          </div>
+        ` : `
+          <div class="border border-amber-300 bg-amber-50 rounded-2xl p-4 text-left text-xs text-amber-900 space-y-1">
+            <div class="font-bold">String QRIS Statis belum diatur di Pengaturan Booth.</div>
+            <div>Silakan arahkan transfer ke: <strong class="font-mono">${rekening}</strong></div>
+          </div>
+        `}
+        <div class="flex flex-col gap-2 pt-2">
+          <button id="btn-confirm-manual-qris" type="button" onclick="App.confirmManualQrisOrder(true)" class="w-full rounded-full bg-green-700 text-white py-3 text-xs font-bold hover:bg-green-800 transition shadow-md">
+            ✓ QRIS Sudah Masuk — Simpan Lunas
+          </button>
+          <button type="button" onclick="App.confirmManualQrisOrder(false)" class="w-full rounded-full border border-amber-400 bg-amber-50 text-amber-900 py-2.5 text-xs font-bold hover:bg-amber-100 transition">
+            Simpan Sebagai Menunggu Bayar
+          </button>
+          <button type="button" onclick="App.backToManualForm()" class="w-full rounded-full border border-slate-200 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition">
+            ← Kembali Ubah Pesanan
+          </button>
+        </div>
+      </div>
+    `;
+    if (qrisRaw) {
+      window.QRISHelper.renderQR(document.getElementById('man-qris-box'), dynQris || qrisRaw, 190);
+    }
+  }
+
+  async function confirmManualQrisOrder(isPaid) {
+    if (!state.manualDraft) return;
+    await persistManualOrder(Object.assign({}, state.manualDraft, { metode: 'QRIS', isPaid: Boolean(isPaid) }));
+  }
+
+  async function persistManualOrder({ nama, wa, tipePesanan, metode, isCompleted, isPaid, items }) {
+    if (state.isSubmittingManual) return;
+    state.isSubmittingManual = true;
+    const btn = document.getElementById('btn-submit-manual') || document.getElementById('btn-confirm-manual-qris');
+    const prevText = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+
+    try {
+      const res = await window.BazaarAPI.post('createOrder', {
+        data: {
+          requestId: 'MAN-' + Date.now(),
+          namaPemesan: nama,
+          noWa: wa,
+          metodeBayar: metode,
+          tipePesanan,
+          isPaid,
+          isCompleted,
+          isManualKasir: true,
+          items
+        }
+      });
+      if (!res.success) return showToast(res.message || 'Gagal menyimpan pesanan tambahan.');
+      state.manualDraft = null;
+      document.getElementById('manual-order-modal').hidden = true;
+      showToast(
+        !isPaid
+          ? `Pesanan ${res.data.nomorAntrian} disimpan (Menunggu Bayar QRIS).`
+          : (isCompleted ? `Penjualan ${res.data.nomorAntrian} tersimpan (Selesai)!` : `Pesanan ${res.data.nomorAntrian} masuk antrian!`)
+      );
+      await loadDashboard();
+      render();
+      const saved = state.pesanan.find((p) => p.idOrder === res.data.idOrder);
+      if (saved && isPaid && !isCompleted) window.PrinterHelper.printBrowserThermal(saved, state.toko);
+    } finally {
+      state.isSubmittingManual = false;
+      if (btn) { btn.disabled = false; btn.textContent = prevText || 'Simpan Lunas & Cetak'; }
+    }
+  }
+
   async function submitManualOrder() {
     if (state.isSubmittingManual) return;
     const items = Object.keys(state.manualCart).map((id) => {
@@ -1453,36 +1616,13 @@ window.App = (function () {
     const tipePesanan = document.querySelector('input[name="man-tipe"]:checked')?.value || 'Makan di Tempat';
     const metode = document.querySelector('input[name="man-metode"]:checked').value;
     const isCompleted = Boolean(document.getElementById('man-direct-done')?.checked);
+    const total = getManualTotal();
 
-    state.isSubmittingManual = true;
-    const btn = document.getElementById('btn-submit-manual');
-    if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
-
-    try {
-      const res = await window.BazaarAPI.post('createOrder', {
-        data: {
-          requestId: 'MAN-' + Date.now(),
-          namaPemesan: nama,
-          noWa: wa,
-          metodeBayar: metode,
-          tipePesanan,
-          isPaid: true,
-          isCompleted,
-          isManualKasir: true,
-          items
-        }
-      });
-      if (!res.success) return showToast(res.message || 'Gagal menyimpan pesanan tambahan.');
-      document.getElementById('manual-order-modal').hidden = true;
-      showToast(isCompleted ? `Penjualan ${res.data.nomorAntrian} tersimpan (Selesai)!` : `Pesanan ${res.data.nomorAntrian} masuk antrian!`);
-      await loadDashboard();
-      render();
-      const saved = state.pesanan.find((p) => p.idOrder === res.data.idOrder);
-      if (saved && !isCompleted) window.PrinterHelper.printBrowserThermal(saved, state.toko);
-    } finally {
-      state.isSubmittingManual = false;
-      if (btn) { btn.disabled = false; btn.textContent = 'Simpan Lunas & Cetak'; }
+    if (metode === 'QRIS') {
+      showManualQrisStep({ nama, wa, tipePesanan, isCompleted, items, total });
+      return;
     }
+    await persistManualOrder({ nama, wa, tipePesanan, metode, isCompleted, isPaid: true, items });
   }
 
   function setKasirTab(t) { state.kasirTab = t; render(); }
@@ -2275,10 +2415,10 @@ window.App = (function () {
   document.addEventListener('DOMContentLoaded', init);
 
   return {
-    navigate, render, logout, showToast, openPinModal, closePinModal, submitPin,
+    navigate, goBuyerMenu, render, logout, showToast, openPinModal, closePinModal, submitPin,
     setCategory, setSearchMenu, setDrinkPref, openItemModal, setModalVarian, stepModalQty, confirmModalAdd, addToCart, stepCartQty,
     openCheckoutModal, closeCheckoutModal, stepCheckoutItem, downloadQrisImage, submitOrder, refreshNota,
-    setKasirTab, toggleAutoPrint, openManualOrderModal, stepManualQty, setManualCashPreset, toggleManualCashBox, updateManualCashCalc, submitManualOrder, confirmPay, setOrderStatus, siapDanPanggil, callQueue, printOrder, sendWaNota,
+    setKasirTab, toggleAutoPrint, openManualOrderModal, stepManualQty, setManualCashPreset, toggleManualCashBox, updateManualCashCalc, submitManualOrder, confirmManualQrisOrder, backToManualForm, confirmPay, setOrderStatus, siapDanPanggil, callQueue, printOrder, sendWaNota,
     saveProduct, openNewProductForm, editProduct, setProdukTab, setProdukSearch, toggleStock, deleteProduct, exportCustomersCsv,
     quickAskAI, sendAskAI, setLaporanPeriod, exportDailyCsv, saveSettings, saveSecrets, resetDemoDatabase,
     refreshOrderQr, copyBuyerLink, printOrderQrPoster

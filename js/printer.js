@@ -116,7 +116,7 @@ window.PrinterHelper = (function () {
     const base = window.location.origin + window.location.pathname;
     const api = new URLSearchParams(window.location.search).get('api');
     const apiPart = api ? '&api=' + encodeURIComponent(api) : '';
-    return `${base}?nota=${encodeURIComponent(order.idOrder)}&sig=${encodeURIComponent(order.sig || '')}${apiPart}`;
+    return `${base}?nota=${encodeURIComponent(order.idOrder)}&sig=${encodeURIComponent(order.sig || '')}&mode=buyer${apiPart}`;
   }
 
   function openWhatsAppNota(order, toko) {
