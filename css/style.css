@@ -127,12 +127,12 @@ body {
 
 @media print {
   @page { size: 58mm auto; margin: 2mm; }
-  body * { visibility: hidden !important; }
-  #thermal-print-area, #thermal-print-area * { visibility: visible !important; }
+  html, body { height: auto !important; margin: 0 !important; padding: 0 !important; background: #FFFFFF !important; }
+  #demo-banner, #app-root, #demo-traffic-footer, #modal-pin, #toast { display: none !important; }
   #thermal-print-area {
     display: block !important;
-    position: absolute;
-    left: 0; top: 0; width: 54mm;
+    position: static;
+    width: 54mm;
     font-family: 'IBM Plex Mono', monospace;
     font-size: 11px; line-height: 1.35;
     color: #000000; background: #FFFFFF;

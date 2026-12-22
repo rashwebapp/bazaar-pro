@@ -43,7 +43,8 @@ window.App = (function () {
     settings: {},
     secretsStatus: {},
     kasirTab: 'aktif',
-    autoPrint: localStorage.getItem('bp_auto_print') === '1',
+    autoPrint: false,
+    autoPrintEnabledAt: 0,
     autoRefreshTimer: null,
     manualCart: {},
     laporanPeriod: 'semua',
@@ -1257,14 +1258,15 @@ window.App = (function () {
 
   function toggleAutoPrint() {
     state.autoPrint = !state.autoPrint;
-    localStorage.setItem('bp_auto_print', state.autoPrint ? '1' : '0');
     if (state.autoPrint) {
-      // Tandai order lama agar tidak ikut tercetak massal saat baru dinyalakan
+      state.autoPrintEnabledAt = Date.now();
+      // Tandai seluruh order saat ini agar tidak ikut tercetak saat Auto-Print baru diaktifkan
       const printed = JSON.parse(localStorage.getItem('bp_printed_ids') || '[]');
       state.pesanan.forEach((p) => { if (!printed.includes(p.idOrder)) printed.push(p.idOrder); });
-      localStorage.setItem('bp_printed_ids', JSON.stringify(printed));
-      showToast('Auto-Print Kasir AKTIF! Pesanan baru akan langsung dicetak.');
+      localStorage.setItem('bp_printed_ids', JSON.stringify(printed.slice(-300)));
+      showToast('Auto-Print Kasir AKTIF untuk pesanan baru di sesi ini.');
     } else {
+      state.autoPrintEnabledAt = 0;
       showToast('Auto-Print Kasir dimatikan.');
     }
     render();
@@ -1292,7 +1294,13 @@ window.App = (function () {
 
       if (state.autoPrint && state.pesanan.length > 0) {
         const printed = JSON.parse(localStorage.getItem('bp_printed_ids') || '[]');
-        const newOrders = state.pesanan.filter((p) => !printed.includes(p.idOrder));
+        const newOrders = state.pesanan.filter((p) => {
+          if (printed.includes(p.idOrder)) return false;
+          if (String(p.idOrder).startsWith('ORD-DEMO-')) return false;
+          if (p.statusPesanan === 'Selesai' || p.statusPesanan === 'Batal') return false;
+          const orderMs = p.waktu ? new Date(p.waktu).getTime() : 0;
+          return !state.autoPrintEnabledAt || orderMs >= (state.autoPrintEnabledAt - 15000);
+        });
         if (newOrders.length > 0) {
           newOrders.forEach((o) => printed.push(o.idOrder));
           localStorage.setItem('bp_printed_ids', JSON.stringify(printed.slice(-300)));
