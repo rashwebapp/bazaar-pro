@@ -4,8 +4,20 @@
 window.App = (function () {
   const state = {
     view: 'order',
-    role: sessionStorage.getItem('bp_role') || 'pembeli',
-    token: sessionStorage.getItem('bp_token') || '',
+    role: (() => {
+      const today = new Date().toLocaleDateString('en-CA');
+      if (localStorage.getItem('bp_login_date') !== today) {
+        localStorage.removeItem('bp_role');
+        localStorage.removeItem('bp_token');
+        localStorage.removeItem('bp_login_date');
+        return 'pembeli';
+      }
+      return localStorage.getItem('bp_role') || 'pembeli';
+    })(),
+    token: (() => {
+      const today = new Date().toLocaleDateString('en-CA');
+      return localStorage.getItem('bp_login_date') === today ? (localStorage.getItem('bp_token') || '') : '';
+    })(),
     toko: {
       nama: 'SEGAR JAYA',
       tagline: 'Pilih menu favorit, masukkan nomor WhatsApp, dan bayar praktis via QRIS Dinamis.',
@@ -156,11 +168,27 @@ window.App = (function () {
   }
 
   // ---------------- AUTH & UNIFIED 1-HUB NAVIGATION ----------------
+  function checkMidnightLogout() {
+    const today = new Date().toLocaleDateString('en-CA');
+    const loginDate = localStorage.getItem('bp_login_date');
+    if (state.token && loginDate && loginDate !== today) {
+      logout();
+      showToast('Sudah berganti hari (00:00). Silakan login ulang.');
+      if (state.view !== 'order' && state.view !== 'nota') {
+        state.view = 'order';
+        render();
+      }
+      return true;
+    }
+    return false;
+  }
+
   function logout() {
     state.role = 'pembeli';
     state.token = '';
-    sessionStorage.removeItem('bp_role');
-    sessionStorage.removeItem('bp_token');
+    localStorage.removeItem('bp_role');
+    localStorage.removeItem('bp_token');
+    localStorage.removeItem('bp_login_date');
   }
 
   function openPinModal(targetView = null) {
@@ -187,8 +215,9 @@ window.App = (function () {
     if (res.success && res.data) {
       state.role = res.data.role;
       state.token = res.data.token;
-      sessionStorage.setItem('bp_role', state.role);
-      sessionStorage.setItem('bp_token', state.token);
+      localStorage.setItem('bp_role', state.role);
+      localStorage.setItem('bp_token', state.token);
+      localStorage.setItem('bp_login_date', new Date().toLocaleDateString('en-CA'));
       closePinModal();
       showToast('Masuk sebagai ' + state.role.toUpperCase());
       navigate(state.pendingNav || 'kasir');
@@ -199,6 +228,7 @@ window.App = (function () {
   }
 
   async function navigate(view) {
+    checkMidnightLogout();
     if (view === 'nota') {
       if (state.activeOrder) {
         await renderNotaDigital(state.activeOrder.idOrder, state.activeOrder.sig || '');
@@ -225,7 +255,8 @@ window.App = (function () {
 
     if (staffOnly.includes(view)) {
       loadDashboard().then(() => {
-        if (state.view === view) render();
+        const manModal = document.getElementById('manual-order-modal');
+        if (state.view === view && (!manModal || manModal.hidden)) render();
       });
       if (view === 'pelanggan') {
         window.BazaarAPI.post('getCustomers', { token: state.token }).then((cRes) => {
@@ -551,7 +582,15 @@ window.App = (function () {
   }
 
   function setCategory(cat) { state.kategoriAktif = cat; render(); }
-  function setSearchMenu(val) { state.searchMenu = val; render(); }
+  function setSearchMenu(val) {
+    state.searchMenu = val;
+    render();
+    const el = document.getElementById('menu-search');
+    if (el) {
+      el.focus();
+      try { el.setSelectionRange(val.length, val.length); } catch (e) {}
+    }
+  }
 
   function setDrinkPref(id, varian) {
     state.drinkPrefs[id] = varian;
@@ -1118,11 +1157,22 @@ window.App = (function () {
     if (state.autoRefreshTimer) clearInterval(state.autoRefreshTimer);
     if (state.view !== 'kasir') return;
     state.autoRefreshTimer = setInterval(async () => {
+      if (checkMidnightLogout()) {
+        clearInterval(state.autoRefreshTimer);
+        return;
+      }
       if (state.view !== 'kasir' || !state.token) {
         clearInterval(state.autoRefreshTimer);
         return;
       }
+      // Jangan me-refresh DOM saat kasir sedang mengisi Pesanan Tambahan
+      const manModal = document.getElementById('manual-order-modal');
+      if (manModal && !manModal.hidden) return;
+
       await loadDashboard();
+      const manModalAfter = document.getElementById('manual-order-modal');
+      if (manModalAfter && !manModalAfter.hidden) return;
+
       if (state.autoPrint && state.pesanan.length > 0) {
         const printed = JSON.parse(localStorage.getItem('bp_printed_ids') || '[]');
         const newOrders = state.pesanan.filter((p) => !printed.includes(p.idOrder));
@@ -1188,7 +1238,7 @@ window.App = (function () {
           <span class="text-[11px] text-slate-500 block">Total Tambahan</span>
           <span class="font-headline text-2xl font-bold text-brand-red">${fmtRp(total)}</span>
         </div>
-        <button type="button" onclick="App.submitManualOrder()" class="rounded-full bg-brand-red text-white px-5 py-2.5 text-xs font-bold hover:bg-light-primary transition shadow-md">
+        <button id="btn-submit-manual" type="button" onclick="App.submitManualOrder()" class="rounded-full bg-brand-red text-white px-5 py-2.5 text-xs font-bold hover:bg-light-primary transition shadow-md">
           Simpan Lunas &amp; Cetak
         </button>
       </div>
@@ -1196,6 +1246,7 @@ window.App = (function () {
   }
 
   async function submitManualOrder() {
+    if (state.isSubmittingManual) return;
     const items = Object.keys(state.manualCart).map((id) => {
       const p = state.produk.find((x) => x.id === id);
       return { id: p.id, nama: p.nama, harga: p.harga, qty: state.manualCart[id] };
@@ -1205,24 +1256,33 @@ window.App = (function () {
     const wa = document.getElementById('man-wa').value.trim();
     const metode = document.querySelector('input[name="man-metode"]:checked').value;
 
-    const res = await window.BazaarAPI.post('createOrder', {
-      data: {
-        requestId: 'MAN-' + Date.now(),
-        namaPemesan: nama,
-        noWa: wa,
-        metodeBayar: metode,
-        isPaid: true,
-        isManualKasir: true,
-        items
-      }
-    });
-    if (!res.success) return showToast(res.message || 'Gagal menyimpan pesanan tambahan.');
-    document.getElementById('manual-order-modal').hidden = true;
-    showToast(`Pesanan ${res.data.nomorAntrian} disimpan!`);
-    await loadDashboard();
-    render();
-    const saved = state.pesanan.find((p) => p.idOrder === res.data.idOrder);
-    if (saved) window.PrinterHelper.printBrowserThermal(saved, state.toko);
+    state.isSubmittingManual = true;
+    const btn = document.getElementById('btn-submit-manual');
+    if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+
+    try {
+      const res = await window.BazaarAPI.post('createOrder', {
+        data: {
+          requestId: 'MAN-' + Date.now(),
+          namaPemesan: nama,
+          noWa: wa,
+          metodeBayar: metode,
+          isPaid: true,
+          isManualKasir: true,
+          items
+        }
+      });
+      if (!res.success) return showToast(res.message || 'Gagal menyimpan pesanan tambahan.');
+      document.getElementById('manual-order-modal').hidden = true;
+      showToast(`Pesanan ${res.data.nomorAntrian} disimpan!`);
+      await loadDashboard();
+      render();
+      const saved = state.pesanan.find((p) => p.idOrder === res.data.idOrder);
+      if (saved) window.PrinterHelper.printBrowserThermal(saved, state.toko);
+    } finally {
+      state.isSubmittingManual = false;
+      if (btn) { btn.disabled = false; btn.textContent = 'Simpan Lunas & Cetak'; }
+    }
   }
 
   function setKasirTab(t) { state.kasirTab = t; render(); }
