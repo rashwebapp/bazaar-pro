@@ -208,6 +208,9 @@ window.BazaarAPI = (function () {
         }
       };
     }
+    if (action === 'ttsAntrian') {
+      return { success: false, fallback: true };
+    }
     return { success: true, message: 'OK (Demo)' };
   }
 

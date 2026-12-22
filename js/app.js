@@ -1691,43 +1691,121 @@ window.App = (function () {
     return String(antrian || '').replace('-', ' ');
   }
 
+  const ttsAudioCache = new Map();
+  let activeTtsAudio = null;
+
+  function pcmBase64ToWavUrl_(b64, mimeType) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const mt = String(mimeType || '').toLowerCase();
+    if (!mt.includes('l16') && !mt.includes('pcm')) {
+      return URL.createObjectURL(new Blob([bytes], { type: mimeType || 'audio/wav' }));
+    }
+    const rateMatch = mt.match(/rate=(\d+)/);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    const wav = new ArrayBuffer(44 + bytes.length);
+    const dv = new DataView(wav);
+    const wrStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+    wrStr(0, 'RIFF');
+    dv.setUint32(4, 36 + bytes.length, true);
+    wrStr(8, 'WAVE');
+    wrStr(12, 'fmt ');
+    dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true); // PCM
+    dv.setUint16(22, 1, true); // Mono
+    dv.setUint32(24, sampleRate, true);
+    dv.setUint32(28, sampleRate * 2, true);
+    dv.setUint16(32, 2, true);
+    dv.setUint16(34, 16, true);
+    wrStr(36, 'data');
+    dv.setUint32(40, bytes.length, true);
+    new Uint8Array(wav, 44).set(bytes);
+    return URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+  }
+
+  function playAudioUrl_(url) {
+    if (activeTtsAudio) {
+      try { activeTtsAudio.pause(); activeTtsAudio.currentTime = 0; } catch (e) {}
+    }
+    const a = new Audio(url);
+    activeTtsAudio = a;
+    return a.play();
+  }
+
   function pickIndoFemaleVoice_() {
     const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
     if (!voices || voices.length === 0) return null;
     const indo = voices.filter((v) => /id[-_]?id|^id$/i.test(v.lang) || /indones/i.test(v.name));
-    const femaleHint = /(gadis|damayanti|google bahasa indonesia|female|wanita|perempuan|siti|maya|ayu|sari|nadia)/i;
+    const google = indo.find((v) => /google/i.test(v.name));
+    if (google) return google;
+    const femaleHint = /(gadis|damayanti|female|wanita|perempuan|siti|maya|ayu|sari|nadia)/i;
     const maleHint = /(ardi|male|pria|laki)/i;
-    return (
-      indo.find((v) => femaleHint.test(v.name)) ||
-      indo.find((v) => !maleHint.test(v.name)) ||
-      indo[0] ||
-      null
-    );
+    return indo.find((v) => femaleHint.test(v.name)) || indo.find((v) => !maleHint.test(v.name)) || indo[0] || null;
   }
 
-  function callQueue(antrian, nama) {
+  function speakNaturalFallback_(antrian, nama) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const spokenQueue = formatAntrianSpeech_(antrian);
+    const cleanName = String(nama || 'Pelanggan').trim() || 'Pelanggan';
+    const voice = pickIndoFemaleVoice_();
+    const phrases = [
+      { text: `Nomor antrean ${spokenQueue}.`, pause: 160 },
+      { text: `atas nama ${cleanName}.`, pause: 220 },
+      { text: 'Pesanan sudah siap, silakan menuju ke kasir. Terima kasih!', pause: 0 }
+    ];
+    let idx = 0;
+    const nextPhrase = () => {
+      if (idx >= phrases.length) return;
+      const item = phrases[idx++];
+      const u = new SpeechSynthesisUtterance(item.text);
+      u.lang = 'id-ID';
+      u.rate = 0.98;
+      u.pitch = 1.0; // Pitch 1.0 agar tidak terdengar metalik/robotik
+      u.volume = 1.0;
+      if (voice) u.voice = voice;
+      u.onend = () => {
+        if (idx < phrases.length) setTimeout(nextPhrase, item.pause);
+      };
+      try { window.speechSynthesis.speak(u); } catch (e) {}
+    };
+    nextPhrase();
+  }
+
+  async function callQueue(antrian, nama) {
     const found = state.pesanan.find((p) => p.nomorAntrian === antrian);
     if (found) state.activeQueueCall = found;
     playQueueChime_();
-
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const spokenQueue = formatAntrianSpeech_(antrian);
-      const cleanName = String(nama || 'Pelanggan').trim() || 'Pelanggan';
-      const text = `Halo! Nomor antrean ${spokenQueue}, atas nama ${cleanName}. Pesanan Anda sudah siap, silakan menuju ke kasir. Terima kasih!`;
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'id-ID';
-      utter.rate = 1.02;
-      utter.pitch = 1.12;
-      utter.volume = 1.0;
-      const v = pickIndoFemaleVoice_();
-      if (v) utter.voice = v;
-      setTimeout(() => {
-        try { window.speechSynthesis.speak(utter); } catch (e) {}
-      }, 280);
-    }
     showToast('Memanggil antrian ' + antrian);
     render();
+
+    const cleanName = String(nama || 'Pelanggan').trim() || 'Pelanggan';
+    const key = `${antrian}|${cleanName}`;
+    if (ttsAudioCache.has(key)) {
+      setTimeout(() => {
+        playAudioUrl_(ttsAudioCache.get(key)).catch(() => speakNaturalFallback_(antrian, cleanName));
+      }, 280);
+      return;
+    }
+
+    if (state.token && window.BazaarAPI.isConfigured()) {
+      try {
+        const timeout = new Promise((res) => setTimeout(() => res({ success: false, timeout: true }), 4200));
+        const res = await Promise.race([
+          window.BazaarAPI.post('ttsAntrian', { token: state.token, antrian, nama: cleanName }),
+          timeout
+        ]);
+        if (res && res.success && res.data && res.data.audioBase64) {
+          const wavUrl = pcmBase64ToWavUrl_(res.data.audioBase64, res.data.mimeType);
+          ttsAudioCache.set(key, wavUrl);
+          await playAudioUrl_(wavUrl);
+          return;
+        }
+      } catch (e) {}
+    }
+
+    setTimeout(() => speakNaturalFallback_(antrian, cleanName), 280);
   }
 
   function printOrder(idOrder, mode) {
