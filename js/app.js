@@ -60,7 +60,8 @@ window.App = (function () {
       { role: 'ai', text: 'Halo! Saya Asisten AI Bazaar Pro. Tanyakan apa saja tentang omzet, menu terlaris, jam ramai, atau pelanggan loyal Anda.' }
     ],
     deferredPrompt: null,
-    pendingNav: null
+    pendingNav: null,
+    traffic: JSON.parse(localStorage.getItem('bp_traffic_cache_v1') || 'null')
   };
 
   function fmtRp(n) {
@@ -136,6 +137,40 @@ window.App = (function () {
       } catch (e) {}
     }
     loadMenu().then(() => render());
+    setTimeout(trackDemoVisit, 400);
+  }
+
+  async function trackDemoVisit() {
+    try {
+      const todayKey = new Date().toLocaleDateString('en-CA');
+      const sessKey = 'bp_visited_' + todayKey;
+      const alreadyCounted = sessionStorage.getItem(sessKey) === '1';
+      const res = await window.BazaarAPI.get('trackVisit', alreadyCounted ? { counted: '1' } : {});
+      if (res && res.success && res.data) {
+        sessionStorage.setItem(sessKey, '1');
+        state.traffic = res.data;
+        localStorage.setItem('bp_traffic_cache_v1', JSON.stringify(res.data));
+        renderDemoFooter();
+      }
+    } catch (e) {}
+  }
+
+  function renderDemoFooter() {
+    const el = document.getElementById('demo-traffic-footer');
+    if (!el) return;
+    const t = state.traffic;
+    const statsHtml = t
+      ? `<span class="inline-flex items-center gap-1 font-medium text-slate-600"><span class="material-symbols-outlined text-[14px] text-brand-red">visibility</span>${Number(t.totalVisits || 0).toLocaleString('id-ID')} pengunjung</span> <span class="text-slate-300">•</span> <span>${Number(t.todayVisits || 0).toLocaleString('id-ID')} hari ini</span>`
+      : `<span>Memuat statistik demo...</span>`;
+    el.innerHTML = `
+      <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+        <span class="font-semibold text-slate-600">Demo Bazaar Pro • RASH Studio</span>
+        <span class="text-slate-300">|</span>
+        ${statsHtml}
+        <span class="text-slate-300 hidden sm:inline">|</span>
+        <a href="https://wa.me/6285174273313?text=${encodeURIComponent('Halo RASH Studio, saya tertarik pesan aplikasi Bazaar Pro untuk usaha saya!')}" target="_blank" class="text-brand-red font-semibold hover:underline">Pesan Versi Usaha Anda (WA 0851-7427-3313)</a>
+      </div>
+    `;
   }
 
   async function loadMenu() {
@@ -277,6 +312,7 @@ window.App = (function () {
     else if (state.view === 'pelanggan') renderPelangganView(root);
     else if (state.view === 'laporan') renderLaporanView(root);
     else if (state.view === 'pengaturan') renderPengaturanView(root);
+    renderDemoFooter();
   }
 
   // ---------------- UNIFIED 1-HUB HEADER (MENGHUBUNGKAN SEMUA 7 HALAMAN) ----------------
@@ -1922,6 +1958,18 @@ window.App = (function () {
             </button>
           </section>
 
+          <!-- Kontrol Reset Database Demo (Khusus Admin Demo) -->
+          <section class="bg-amber-50/80 rounded-2xl border border-amber-300 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="font-headline text-lg font-bold text-amber-950 uppercase">MODE DEMO &amp; RESET DATABASE</div>
+              <p class="text-xs text-amber-900/80">Bersihkan pesanan uji coba, data pelanggan demo, dan pulihkan menu awal dengan 1 klik.</p>
+            </div>
+            <button type="button" onclick="App.resetDemoDatabase()" class="inline-flex items-center gap-1.5 rounded-full bg-slate-900 text-white px-4 py-2 text-xs font-bold hover:bg-brand-red transition shadow-xs">
+              <span class="material-symbols-outlined text-[16px]">restart_alt</span>
+              <span>Reset Database Demo Sekarang</span>
+            </button>
+          </section>
+
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col gap-4">
               <div class="flex items-center gap-2 border-b border-slate-100 pb-3">
@@ -2141,6 +2189,18 @@ window.App = (function () {
     render();
   }
 
+  async function resetDemoDatabase() {
+    if (!confirm('Reset seluruh pesanan & pelanggan uji coba di database demo ke kondisi awal?')) return;
+    const res = await window.BazaarAPI.post('resetDemoDatabase', { token: state.token });
+    showToast(res.message || 'Database demo di-reset.');
+    if (res.success) {
+      localStorage.removeItem('bp_menu_cache_v1');
+      await loadMenu();
+      await loadDashboard();
+      render();
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', init);
 
   return {
@@ -2149,7 +2209,7 @@ window.App = (function () {
     openCheckoutModal, closeCheckoutModal, downloadQrisImage, submitOrder, refreshNota,
     setKasirTab, toggleAutoPrint, openManualOrderModal, stepManualQty, setManualCashPreset, toggleManualCashBox, updateManualCashCalc, submitManualOrder, confirmPay, setOrderStatus, siapDanPanggil, callQueue, printOrder, sendWaNota,
     saveProduct, openNewProductForm, editProduct, setProdukTab, setProdukSearch, toggleStock, deleteProduct, exportCustomersCsv,
-    quickAskAI, sendAskAI, setLaporanPeriod, exportDailyCsv, saveSettings, saveSecrets,
+    quickAskAI, sendAskAI, setLaporanPeriod, exportDailyCsv, saveSettings, saveSecrets, resetDemoDatabase,
     refreshOrderQr, copyBuyerLink, printOrderQrPoster
   };
 })();

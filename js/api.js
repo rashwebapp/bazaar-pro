@@ -84,6 +84,20 @@ window.BazaarAPI = (function () {
   async function demoCall(action, payload = {}) {
     const db = initDemoDb();
     if (action === 'menu') return { success: true, data: { produk: db.produk, toko: db.toko } };
+    if (action === 'trackVisit' || action === 'trafficStats') {
+      const tKey = 'bp_demo_traffic_v1';
+      const today = new Date().toLocaleDateString('en-CA');
+      const cur = JSON.parse(localStorage.getItem(tKey) || '{"totalVisits":12,"todayVisits":3,"todayDate":""}');
+      if (cur.todayDate !== today) { cur.todayDate = today; cur.todayVisits = 1; }
+      if (action === 'trackVisit' && !payload.counted) { cur.totalVisits += 1; cur.todayVisits += 1; }
+      localStorage.setItem(tKey, JSON.stringify(cur));
+      return { success: true, data: cur };
+    }
+    if (action === 'resetDemoDatabase') {
+      localStorage.removeItem(DEMO_KEY);
+      initDemoDb();
+      return { success: true, message: 'Database demo berhasil di-reset ke kondisi awal!' };
+    }
     if (action === 'loginPin') {
       if (payload.pin === '9999') return { success: true, data: { role: 'admin', token: 'demo-admin' } };
       if (payload.pin === '1234') return { success: true, data: { role: 'kasir', token: 'demo-kasir' } };
