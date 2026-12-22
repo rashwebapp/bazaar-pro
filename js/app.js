@@ -320,11 +320,14 @@ window.App = (function () {
     const cartCount = state.cart.reduce((s, c) => s + c.qty, 0);
     const cartTotal = state.cart.reduce((s, c) => s + calcLineTotal(c), 0);
 
+    const uniqueCats = [...new Set(state.produk.map((p) => (p.kategori || 'Lainnya').trim()).filter(Boolean))];
     const pills = [
       { id: 'semua', label: 'Semua' },
-      { id: 'kari', label: 'Kari', icon: 'soup_kitchen' },
-      { id: 'manis', label: 'Manis' },
-      { id: 'minuman', label: 'Minuman' }
+      ...uniqueCats.map((c) => ({
+        id: c.toLowerCase(),
+        label: c,
+        icon: c.toLowerCase() === 'kari' ? 'soup_kitchen' : ''
+      }))
     ];
 
     root.innerHTML = `
@@ -459,11 +462,6 @@ window.App = (function () {
               return `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-500">Menu tidak ditemukan.</div>`;
             }
 
-            const kari = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'kari');
-            const manis = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'manis');
-            const minuman = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'minuman');
-            const lainnya = filtered.filter((p) => !['kari', 'manis', 'minuman'].includes((p.kategori || '').toLowerCase()));
-
             const renderGroup = (title, icon, items) => {
               if (items.length === 0) return '';
               return `
@@ -482,10 +480,14 @@ window.App = (function () {
               `;
             };
 
-            return renderGroup('MENU KARI', 'soup_kitchen', kari)
-              + renderGroup('MENU MANIS &amp; SPESIAL', 'restaurant', manis)
-              + renderGroup('MENU MINUMAN', 'local_cafe', minuman)
-              + renderGroup('MENU LAINNYA', 'fastfood', lainnya);
+            const groupOrder = [...new Set(filtered.map((p) => (p.kategori || 'Lainnya').trim()))];
+            return groupOrder.map((cat) => {
+              const items = filtered.filter((p) => (p.kategori || 'Lainnya').trim().toLowerCase() === cat.toLowerCase());
+              const low = cat.toLowerCase();
+              const icon = low === 'kari' ? 'soup_kitchen' : low === 'minuman' ? 'local_cafe' : 'restaurant';
+              const title = low === 'kari' ? 'MENU KARI' : low === 'manis' ? 'MENU MANIS &amp; SPESIAL' : `MENU ${cat.toUpperCase()}`;
+              return renderGroup(title, icon, items);
+            }).join('');
           })()}
         </main>
 
@@ -1115,7 +1117,7 @@ window.App = (function () {
         }
       }
       if (state.view === 'kasir') renderKasirView(document.getElementById('app-root'));
-    }, 6000);
+    }, 10000);
   }
 
   function openManualOrderModal() {
@@ -1262,11 +1264,10 @@ window.App = (function () {
   function renderProdukView(root) {
     const isAdmin = state.role === 'admin';
     const habisCount = state.produk.filter((p) => p.stok === 'Habis').length;
+    const uniqueCats = [...new Set(state.produk.map((p) => (p.kategori || 'Lainnya').trim()).filter(Boolean))];
     const tabs = [
       { id: 'semua', label: 'Semua' },
-      { id: 'Kari', label: 'Kari' },
-      { id: 'Manis', label: 'Manis' },
-      { id: 'Minuman', label: 'Minuman' },
+      ...uniqueCats.map((c) => ({ id: c, label: c })),
       { id: 'habis', label: 'Stok Habis' }
     ];
 
@@ -1278,10 +1279,6 @@ window.App = (function () {
       const matchQ = !q || p.nama.toLowerCase().includes(q);
       return matchTab && matchQ;
     });
-
-    const kari = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'kari');
-    const manis = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'manis');
-    const minuman = filtered.filter((p) => (p.kategori || '').toLowerCase() === 'minuman');
 
     const renderProdCard = (p, idx) => `
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center justify-between gap-3 hover:shadow-md transition">
@@ -1347,17 +1344,24 @@ window.App = (function () {
                 <button type="button" onclick="document.getElementById('prod-form-card').hidden = true" class="text-xs text-slate-500 hover:text-slate-800">Tutup</button>
               </div>
               <input id="prd-id" type="hidden" />
-              <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-6 gap-3">
                 <input id="prd-nama" type="text" placeholder="Nama Menu" class="rounded-xl border border-slate-200 px-3 py-2 text-xs sm:col-span-2" />
-                <select id="prd-kat" class="rounded-xl border border-slate-200 px-3 py-2 text-xs">
-                  <option value="Kari">Kari</option>
-                  <option value="Manis">Manis</option>
-                  <option value="Minuman">Minuman</option>
-                </select>
+                <div class="relative">
+                  <input id="prd-kat" list="prd-kat-list" type="text" placeholder="Kategori (pilih / ketik baru)" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+                  <datalist id="prd-kat-list">
+                    ${uniqueCats.map((c) => `<option value="${c}"></option>`).join('')}
+                    <option value="Snack"></option>
+                    <option value="Paket Hemat"></option>
+                  </datalist>
+                </div>
                 <input id="prd-harga" type="number" placeholder="Harga (Rp)" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono" />
+                <input id="prd-harga-dingin" type="number" placeholder="Harga Dingin (opsional)" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono" />
                 <button type="button" onclick="App.saveProduct()" class="rounded-full bg-brand-red text-white text-xs font-bold py-2 hover:bg-light-primary">Simpan Menu</button>
               </div>
-              <input id="prd-desc" type="text" placeholder="Deskripsi singkat menu (opsional)" class="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                <input id="prd-desc" type="text" placeholder="Deskripsi singkat menu (opsional)" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+                <input id="prd-foto" type="url" placeholder="URL Foto Menu (opsional, kosongkan jika pakai default)" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono" />
+              </div>
             </section>
           ` : ''}
 
@@ -1380,7 +1384,13 @@ window.App = (function () {
           </section>
 
           ${filtered.length === 0 ? `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-xs text-slate-500">Tidak ada menu pada kategori ini.</div>` :
-            renderGroup('MENU KARI', 'soup_kitchen', kari) + renderGroup('MENU MANIS &amp; SPESIAL', 'restaurant', manis) + renderGroup('MENU MINUMAN', 'local_cafe', minuman)
+            [...new Set(filtered.map((p) => (p.kategori || 'Lainnya').trim()))].map((cat) => {
+              const items = filtered.filter((p) => (p.kategori || 'Lainnya').trim().toLowerCase() === cat.toLowerCase());
+              const low = cat.toLowerCase();
+              const icon = low === 'kari' ? 'soup_kitchen' : low === 'minuman' ? 'local_cafe' : 'restaurant';
+              const title = low === 'kari' ? 'MENU KARI' : low === 'manis' ? 'MENU MANIS &amp; SPESIAL' : `MENU ${cat.toUpperCase()}`;
+              return renderGroup(title, icon, items);
+            }).join('')
           }
         </main>
       </div>
@@ -1396,9 +1406,11 @@ window.App = (function () {
     document.getElementById('prod-form-title').textContent = 'TAMBAH MENU BARU';
     document.getElementById('prd-id').value = '';
     document.getElementById('prd-nama').value = '';
-    document.getElementById('prd-kat').value = 'Makanan';
+    document.getElementById('prd-kat').value = 'Kari';
     document.getElementById('prd-harga').value = '';
+    document.getElementById('prd-harga-dingin').value = '';
     document.getElementById('prd-desc').value = '';
+    document.getElementById('prd-foto').value = '';
   }
 
   function editProduct(id) {
@@ -1409,19 +1421,23 @@ window.App = (function () {
     document.getElementById('prod-form-title').textContent = 'EDIT MENU: ' + p.nama;
     document.getElementById('prd-id').value = p.id;
     document.getElementById('prd-nama').value = p.nama;
-    document.getElementById('prd-kat').value = p.kategori || 'Makanan';
+    document.getElementById('prd-kat').value = p.kategori || 'Kari';
     document.getElementById('prd-harga').value = p.harga;
+    document.getElementById('prd-harga-dingin').value = p.hargaDingin || '';
     document.getElementById('prd-desc').value = p.deskripsi || '';
+    document.getElementById('prd-foto').value = p.foto || '';
     card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   async function saveProduct() {
     const id = document.getElementById('prd-id').value.trim();
     const nama = document.getElementById('prd-nama').value.trim();
-    const kategori = document.getElementById('prd-kat').value;
+    const kategori = document.getElementById('prd-kat').value.trim() || 'Makanan';
     const harga = Number(document.getElementById('prd-harga').value) || 0;
+    const hargaDingin = Number(document.getElementById('prd-harga-dingin').value) || 0;
     const deskripsi = document.getElementById('prd-desc').value.trim();
-    const res = await window.BazaarAPI.post('saveProduct', { token: state.token, data: { id, nama, kategori, harga, deskripsi, stok: 'Tersedia' } });
+    const foto = document.getElementById('prd-foto').value.trim();
+    const res = await window.BazaarAPI.post('saveProduct', { token: state.token, data: { id, nama, kategori, harga, hargaDingin, deskripsi, foto, stok: 'Tersedia' } });
     showToast(res.message || 'Disimpan');
     await loadMenu();
     render();
