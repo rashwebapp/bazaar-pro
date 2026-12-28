@@ -855,8 +855,8 @@ window.App = (function () {
           <input id="co-nama" type="text" placeholder="Contoh: Rina Kusuma" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-brand-red focus:outline-none" />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-xs font-semibold">No. WhatsApp * (Untuk Nota Digital)</span>
-          <input id="co-wa" type="tel" inputmode="tel" placeholder="081234567890" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-mono focus:border-brand-red focus:outline-none" />
+          <span class="text-xs font-semibold">No. WhatsApp (Opsional — untuk kirim nota WA)</span>
+          <input id="co-wa" type="tel" inputmode="tel" placeholder="081234567890 (boleh dikosongkan)" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-mono focus:border-brand-red focus:outline-none" />
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-xs font-semibold">Catatan (Opsional)</span>
@@ -882,6 +882,21 @@ window.App = (function () {
           <label class="border border-slate-200 rounded-xl p-2 flex items-center gap-1.5 cursor-pointer text-xs font-semibold">
             <input type="radio" name="co-metode" value="Cash" class="text-brand-red focus:ring-brand-red" /> Cash
           </label>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5">
+          <label class="flex items-start gap-2 cursor-pointer text-[11px] text-slate-700 leading-snug">
+            <input id="co-pdp-consent" type="checkbox" class="mt-0.5 rounded border-slate-300 text-brand-red focus:ring-brand-red" />
+            <span>
+              <strong>Persetujuan PDP:</strong> Saya setuju data pesanan (dan No. WA jika diisi) digunakan oleh <strong>${state.toko.nama}</strong> hanya untuk pemrosesan pesanan, nota digital, &amp; panggilan antrean.
+              <button type="button" onclick="document.getElementById('co-pdp-detail').classList.toggle('hidden')" class="text-brand-red font-bold underline ml-1">Kebijakan PDP</button>
+            </span>
+          </label>
+          <div id="co-pdp-detail" class="hidden text-[10px] text-slate-600 bg-white border border-slate-200 rounded-lg p-2.5 space-y-1">
+            <div><strong>Perlindungan Data Pribadi (UU No. 27/2022):</strong></div>
+            <div>• Nomor WhatsApp bersifat <strong>opsional</strong> (tidak wajib diisi).</div>
+            <div>• Data tidak dibagikan ke pihak ketiga &amp; hanya dipakai untuk transaksi ini.</div>
+            <div>• Anda berhak meminta penghapusan data kapan saja melalui kasir/WA toko.</div>
+          </div>
         </div>
       </div>
       <button id="btn-submit-order" type="button" onclick="App.submitOrder()" class="w-full mt-4 rounded-full bg-brand-red text-white py-3 text-sm font-bold hover:bg-light-primary transition shadow-md">
@@ -912,12 +927,16 @@ window.App = (function () {
     const nama = document.getElementById('co-nama').value.trim();
     const wa = document.getElementById('co-wa').value.trim();
     const catatan = document.getElementById('co-catatan').value.trim();
+    const pdpConsent = Boolean(document.getElementById('co-pdp-consent')?.checked);
     const tipePesanan = document.querySelector('input[name="co-tipe"]:checked')?.value || 'Makan di Tempat';
     const metode = document.querySelector('input[name="co-metode"]:checked').value;
 
     if (!nama) return showToast('Nama pemesan wajib diisi.');
-    if (!/^(08|628)\d{7,13}$/.test(wa.replace(/[^\d]/g, ''))) {
-      return showToast('Masukkan nomor WhatsApp valid (08... / 628...).');
+    if (wa && !/^(08|628)\d{7,13}$/.test(wa.replace(/[^\d]/g, ''))) {
+      return showToast('Format nomor WhatsApp tidak valid (08... / 628..., atau kosongkan).');
+    }
+    if (!pdpConsent) {
+      return showToast('Mohon centang Persetujuan PDP terlebih dahulu.');
     }
 
     state.isSubmittingOrder = true;
@@ -927,7 +946,7 @@ window.App = (function () {
 
     try {
       const res = await window.BazaarAPI.post('createOrder', {
-        data: { requestId: state.checkoutReqId, namaPemesan: nama, noWa: wa, catatan, tipePesanan, metodeBayar: metode, items: state.cart }
+        data: { requestId: state.checkoutReqId, namaPemesan: nama, noWa: wa, pdpConsent: true, catatan, tipePesanan, metodeBayar: metode, items: state.cart }
       });
       if (!res.success) {
         state.isSubmittingOrder = false;
@@ -2045,7 +2064,23 @@ window.App = (function () {
           <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">TOTAL PELANGGAN</span><div class="font-headline text-2xl font-bold mt-1">${state.pelanggan.length} Pelanggan</div></div>
             <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">REPEAT ORDER</span><div class="font-headline text-2xl font-bold text-brand-red mt-1">${repeatCount} Pelanggan</div></div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">KONTAK WHATSAPP</span><div class="font-headline text-2xl font-bold text-green-700 mt-1">100% Aktif</div></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"><span class="font-label text-[11px] text-slate-500 uppercase">KEPATUHAN UU PDP</span><div class="font-headline text-2xl font-bold text-green-700 mt-1">Persetujuan Aktif</div></div>
+          </section>
+
+          <section class="bg-white rounded-2xl border border-sky-200 bg-sky-50/40 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-0.5">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <span class="material-symbols-outlined text-[18px] text-sky-700">verified_user</span>
+                <span>Manajemen Perlindungan Data Pribadi (UU PDP)</span>
+              </div>
+              <p class="text-[11px] text-slate-600">
+                No. WhatsApp di Self-Order bersifat <strong>opsional</strong> + wajib centang persetujuan PDP. Anda dapat menghapus/menganonimkan data pelanggan kapan saja.
+              </p>
+            </div>
+            <button type="button" onclick="App.purgeOldCustomers(30)" class="inline-flex items-center gap-1.5 rounded-full bg-slate-900 text-white px-4 py-2 text-xs font-bold hover:bg-slate-800 transition">
+              <span class="material-symbols-outlined text-[16px]">auto_delete</span>
+              <span>Bersihkan Data &gt; 30 Hari</span>
+            </button>
           </section>
 
           <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
@@ -2054,6 +2089,7 @@ window.App = (function () {
                 <tr class="border-b border-slate-200 bg-slate-50 text-slate-500 font-label uppercase">
                   <th class="p-4">Pelanggan</th>
                   <th class="p-4">No. WhatsApp</th>
+                  <th class="p-4">Persetujuan PDP</th>
                   <th class="p-4">Total Order</th>
                   <th class="p-4">Total Belanja</th>
                   <th class="p-4 text-right">Aksi</th>
@@ -2063,11 +2099,13 @@ window.App = (function () {
                 ${state.pelanggan.map((c) => `
                   <tr class="hover:bg-slate-50/70 transition">
                     <td class="p-4 font-bold text-sm text-slate-900">${c.nama}</td>
-                    <td class="p-4 font-mono">${c.noWa}</td>
+                    <td class="p-4 font-mono">${c.noWa || '-'}</td>
+                    <td class="p-4"><span class="rounded-full bg-green-50 text-green-700 px-2.5 py-0.5 text-[10px] font-bold">✓ Setuju</span></td>
                     <td class="p-4 font-mono">${c.kunjungan}x</td>
                     <td class="p-4 font-mono font-bold text-brand-red">${fmtRp(c.totalBelanja)}</td>
-                    <td class="p-4 text-right">
-                      <a href="https://wa.me/${c.noWa.replace(/^0/, '62')}" target="_blank" class="inline-flex items-center rounded-full bg-green-100 text-green-800 px-3 py-1 font-bold text-[11px] hover:bg-green-200 transition">Chat WA</a>
+                    <td class="p-4 text-right space-x-1.5">
+                      ${c.noWa ? `<a href="https://wa.me/${c.noWa.replace(/^0/, '62')}" target="_blank" class="inline-flex items-center rounded-full bg-green-100 text-green-800 px-3 py-1 font-bold text-[11px] hover:bg-green-200 transition">Chat WA</a>` : ''}
+                      <button type="button" onclick="App.deleteCustomer('${c.noWa}')" class="inline-flex items-center rounded-full bg-red-50 text-brand-red px-3 py-1 font-bold text-[11px] hover:bg-red-100 transition">Hapus PDP</button>
                     </td>
                   </tr>
                 `).join('')}
@@ -2077,6 +2115,23 @@ window.App = (function () {
         </main>
       </div>
     `;
+  }
+
+  async function deleteCustomer(noWa) {
+    if (!noWa) return;
+    if (!confirm(`Hapus & anonimkan data pribadi pelanggan (${noWa}) sesuai hak penghapusan UU PDP?`)) return;
+    const res = await window.BazaarAPI.post('deleteCustomer', { token: state.token, noWa });
+    showToast(res.message || 'Data pelanggan dihapus.');
+    await loadCustomers();
+    render();
+  }
+
+  async function purgeOldCustomers(days) {
+    if (!confirm(`Hapus data pelanggan yang terakhir memesan lebih dari ${days} hari lalu (Retensi PDP)?`)) return;
+    const res = await window.BazaarAPI.post('purgeOldCustomers', { token: state.token, days });
+    showToast(res.message || 'Pembersihan data selesai.');
+    await loadCustomers();
+    render();
   }
 
   function exportCustomersCsv() {
@@ -2554,7 +2609,7 @@ window.App = (function () {
     setCategory, setSearchMenu, setDrinkPref, openItemModal, setModalVarian, stepModalQty, confirmModalAdd, addToCart, stepCartQty,
     openCheckoutModal, closeCheckoutModal, stepCheckoutItem, downloadQrisImage, submitOrder, refreshNota,
     setKasirTab, toggleAutoPrint, openManualOrderModal, stepManualQty, setManualCashPreset, toggleManualCashBox, updateManualCashCalc, submitManualOrder, confirmManualQrisOrder, backToManualForm, confirmPay, setOrderStatus, siapDanPanggil, callQueue, printOrder, sendWaNota,
-    saveProduct, openNewProductForm, editProduct, setProdukTab, setProdukSearch, toggleStock, deleteProduct, exportCustomersCsv,
+    saveProduct, openNewProductForm, editProduct, setProdukTab, setProdukSearch, toggleStock, deleteProduct, deleteCustomer, purgeOldCustomers, exportCustomersCsv,
     quickAskAI, sendAskAI, setLaporanPeriod, exportDailyCsv, saveSettings, saveSecrets, resetDemoDatabase,
     refreshOrderQr, copyBuyerLink, printOrderQrPoster
   };

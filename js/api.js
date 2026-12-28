@@ -189,6 +189,20 @@ window.BazaarAPI = (function () {
       return { success: true };
     }
     if (action === 'getCustomers') return { success: true, data: db.pelanggan };
+    if (action === 'deleteCustomer') {
+      db.pelanggan = db.pelanggan.filter((c) => c.noWa !== payload.noWa);
+      db.pesanan = db.pesanan.map((o) => o.noWa === payload.noWa ? Object.assign({}, o, { noWa: 'DIHAPUS-PDP' }) : o);
+      saveDemoDb(db);
+      return { success: true, message: 'Data pelanggan dihapus & dianonimkan (UU PDP).' };
+    }
+    if (action === 'purgeOldCustomers') {
+      const days = Math.max(1, Number(payload.days) || 30);
+      const cutoff = Date.now() - days * 86400000;
+      const before = db.pelanggan.length;
+      db.pelanggan = db.pelanggan.filter((c) => new Date(c.terakhirOrder).getTime() >= cutoff);
+      saveDemoDb(db);
+      return { success: true, message: `${before - db.pelanggan.length} data lama dihapus (Retensi PDP).` };
+    }
     if (action === 'saveSettings') {
       const d = payload.data;
       db.toko.nama = d.Nama_Toko ?? db.toko.nama;
