@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bazaar-pro-v9';
+const CACHE_NAME = 'bazaar-pro-v10';
 const ASSETS = [
   './',
   './index.html',
@@ -34,6 +34,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (event.request.method !== 'GET') return;
+
+  const isCode = event.request.mode === 'navigate' || /\.(html|js|css)$/i.test(url.pathname);
+  if (isCode) {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkRes) => {
+          if (networkRes && networkRes.status === 200 && url.origin === self.location.origin) {
+            const clone = networkRes.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+          }
+          return networkRes;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cached) => {
